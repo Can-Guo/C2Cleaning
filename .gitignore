@@ -18,8 +18,10 @@ last-dryrun.json
 last-user-run.json
 dism-last-date.txt
 
-# Local backups / archives / session dumps
+# Local build outputs / backups / archives / session dumps
+dist/
 *.zip
+*.exe
 *.zstd
 *.jsonl
 session-*.json
