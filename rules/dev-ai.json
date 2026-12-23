@@ -1,0 +1,28 @@
+{
+  "pack": "dev-ai",
+  "title": "开发工具、临时文件与包管理器缓存",
+  "description": "系统用户临时文件、崩溃转储、包管理器缓存、编辑器缓存及通用更新器残留",
+  "rules": [
+    { "id": "user-temp",      "category": "temp",    "risk": "safe", "label": "用户临时文件 Temp",        "path": "%LOCALAPPDATA%\\Temp",                                  "kind": "目录内容", "processes": [],                "note": "正在占用的文件会自动跳过" },
+    { "id": "crash-dumps",    "category": "temp",    "risk": "safe", "label": "崩溃转储 CrashDumps",      "path": "%LOCALAPPDATA%\\CrashDumps",                            "kind": "目录内容", "processes": [],                "note": "历史崩溃 .dmp 文件" },
+    { "id": "uv-cache",       "category": "pkg",     "risk": "low",  "label": "uv 缓存",                  "path": "%LOCALAPPDATA%\\uv\\cache",                             "kind": "目录内容", "processes": ["uv","python"],   "note": "Python wheel 缓存，下次安装需重新下载" },
+    { "id": "npm-cache",      "category": "pkg",     "risk": "low",  "label": "npm 缓存",                 "path": "%LOCALAPPDATA%\\npm-cache",                             "kind": "目录内容", "processes": ["node"],          "note": "Node 包下载缓存" },
+    { "id": "pnpm-store",     "category": "pkg",     "risk": "low",  "label": "pnpm store",               "path": "%LOCALAPPDATA%\\pnpm\\store",                           "kind": "目录内容", "processes": ["node"],          "note": "pnpm 内容寻址包缓存，可重建" },
+    { "id": "pnpm-cache",     "category": "pkg",     "risk": "low",  "label": "pnpm 缓存",                "path": "%LOCALAPPDATA%\\pnpm-cache",                            "kind": "目录内容", "processes": ["node"],          "note": "pnpm 元数据缓存" },
+    { "id": "pip-cache",      "category": "pkg",     "risk": "low",  "label": "pip 缓存",                 "path": "%LOCALAPPDATA%\\pip\\cache",                            "kind": "目录内容", "processes": ["python","pip"],  "note": "pip wheel 缓存" },
+    { "id": "cursor-cdata",   "category": "editors", "risk": "safe", "label": "Cursor CachedData",        "path": "%APPDATA%\\Cursor\\CachedData",                         "kind": "目录内容", "processes": ["Cursor"],        "note": "编辑器编译缓存，不影响设置与扩展" },
+    { "id": "cursor-logs",    "category": "editors", "risk": "safe", "label": "Cursor logs",              "path": "%APPDATA%\\Cursor\\logs",                               "kind": "目录内容", "processes": ["Cursor"],        "note": "历史运行日志" },
+    { "id": "vscode-cache",   "category": "editors", "risk": "safe", "label": "VS Code Cache",            "path": "%APPDATA%\\Code\\Cache",                                "kind": "目录内容", "processes": ["Code"],          "note": "网页壳缓存" },
+    { "id": "vscode-cdata",   "category": "editors", "risk": "safe", "label": "VS Code CachedData",       "path": "%APPDATA%\\Code\\CachedData",                           "kind": "目录内容", "processes": ["Code"],          "note": "字节码缓存" },
+    { "id": "vscode-ccache",  "category": "editors", "risk": "safe", "label": "VS Code Code Cache",       "path": "%APPDATA%\\Code\\Code Cache",                           "kind": "目录内容", "processes": ["Code"],          "note": "脚本缓存" },
+    { "id": "vscode-gpu",     "category": "editors", "risk": "safe", "label": "VS Code GPUCache",         "path": "%APPDATA%\\Code\\GPUCache",                             "kind": "目录内容", "processes": ["Code"],          "note": "GPU 缓存" },
+    { "id": "vscode-logs",    "category": "editors", "risk": "safe", "label": "VS Code logs",             "path": "%APPDATA%\\Code\\logs",                                 "kind": "目录内容", "processes": ["Code"],          "note": "历史运行日志" },
+    { "id": "vscode-vsix",    "category": "editors", "risk": "safe", "label": "VS Code CachedExtensionVSIXs", "path": "%APPDATA%\\Code\\CachedExtensionVSIXs",             "kind": "目录内容", "processes": ["Code"],          "note": "已安装扩展的安装包缓存" },
+    { "id": "winget-pkgs",    "category": "other",   "risk": "low",  "label": "WinGet 下载包",            "path": "%LOCALAPPDATA%\\Microsoft\\WinGet\\Packages",           "kind": "目录内容", "processes": ["winget"],        "note": "便携包目录，若包含运行中工具会自动跳过" },
+    { "id": "onedrive-logs",  "category": "other",   "risk": "safe", "label": "OneDrive 日志",            "path": "%LOCALAPPDATA%\\Microsoft\\OneDrive\\logs",             "kind": "目录内容", "processes": ["OneDrive"],      "note": "仅日志，不触碰任何云同步文件" }
+  ],
+  "dynamicRules": [
+    { "id": "app-updaters",   "category": "updaters", "risk": "safe", "type": "childDirsMatch", "root": "%LOCALAPPDATA%", "regex": "updater", "labelPrefix": "更新器 ", "processes": [], "note": "各 Electron 应用残留的更新安装包" },
+    { "id": "uwp-caches",     "category": "packages", "risk": "low",  "type": "packagesSubdirs", "root": "%LOCALAPPDATA%\\Packages", "subdirs": ["LocalCache","TempState"], "labelPrefix": "UWP ", "processes": [], "note": "微软商店应用缓存与临时状态" }
+  ]
+}

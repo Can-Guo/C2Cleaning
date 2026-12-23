@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without leading v (e.g. 1.3.0)'
+        required: true
+        default: '1.3.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ inputs.version }}"
+          } else {
+            $v = "${{ github.ref_name }}".TrimStart('v')
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "tag=v$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Building version: $v (tag v$v)"
+
+      - name: Run automated verification suite
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\verify.ps1
+
+      - name: Build single-file EXE, portable ZIP, and SHA256SUMS
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-exe.ps1 -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: C2Cleaning-${{ steps.ver.outputs.tag }}
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $ver = "${{ steps.ver.outputs.version }}"
+          $sums = Get-Content -LiteralPath "dist\SHA256SUMS.txt" -Raw
+          $notes = @"
+          ## C2Cleaning $tag
+
+          轻量化、零依赖 Windows C 盘缓存清理与可视化工具（自动由 GitHub Actions 从公开源码构建）。
+
+          > ⚠️ **风险与备份提醒**：使用前请自行备份重要数据；执行管理员/DISM 清理前建议先创建系统还原点。请务必先通过「预览扫描 (DryRun)」核对路径后再执行清理。
+
+          ### SHA-256 校验值
+          ``````text
+          $sums
+          ``````
+          "@
+          $notesFile = Join-Path $env:TEMP "release-notes.md"
+          [System.IO.File]::WriteAllText($notesFile, $notes, [System.Text.UTF8Encoding]::new($false))
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist\C2Cleaning-v$ver-win-x64.exe dist\C2Cleaning-v$ver-portable.zip dist\SHA256SUMS.txt --clobber
+          } else {
+            gh release create $tag dist\C2Cleaning-v$ver-win-x64.exe dist\C2Cleaning-v$ver-portable.zip dist\SHA256SUMS.txt --title "C2Cleaning $tag" --notes-file $notesFile
+          }
+          Remove-Item -LiteralPath $notesFile -Force -ErrorAction SilentlyContinue

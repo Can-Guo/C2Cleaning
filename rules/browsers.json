@@ -1,0 +1,24 @@
+{
+  "pack": "browsers",
+  "title": "浏览器缓存",
+  "description": "Edge 与 Chrome 的缓存、Service Worker 与组件缓存（不碰书签/密码/历史/Cookie）",
+  "rules": [
+    { "id": "edge-cache",       "category": "edge",   "risk": "safe", "label": "Edge Cache",                  "path": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Cache",                 "kind": "目录内容", "processes": ["msedge"], "note": "网页缓存，自动重建" },
+    { "id": "edge-code-cache",  "category": "edge",   "risk": "safe", "label": "Edge Code Cache",             "path": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Code Cache",            "kind": "目录内容", "processes": ["msedge"], "note": "JS 编译缓存，自动重建" },
+    { "id": "edge-gpu-cache",   "category": "edge",   "risk": "safe", "label": "Edge GPUCache",               "path": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\GPUCache",              "kind": "目录内容", "processes": ["msedge"], "note": "GPU 着色器缓存" },
+    { "id": "edge-sw",          "category": "edge",   "risk": "low",  "label": "Edge Service Worker",         "path": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Service Worker",        "kind": "目录内容", "processes": ["msedge"], "note": "离线缓存，部分站点首次打开需重新拉取" },
+    { "id": "edge-crx",         "category": "edge",   "risk": "safe", "label": "Edge component_crx_cache",    "path": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\component_crx_cache",           "kind": "目录内容", "processes": ["msedge"], "note": "组件更新包缓存" },
+    { "id": "edge-grshader",    "category": "edge",   "risk": "safe", "label": "Edge GrShaderCache",          "path": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\GrShaderCache",                 "kind": "目录内容", "processes": ["msedge"], "note": "图形着色器缓存" },
+    { "id": "edge-shader",      "category": "edge",   "risk": "safe", "label": "Edge ShaderCache",            "path": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\ShaderCache",                   "kind": "目录内容", "processes": ["msedge"], "note": "着色器缓存" },
+    { "id": "chrome-cache",     "category": "chrome", "risk": "safe", "label": "Chrome Cache",                "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Cache",                  "kind": "目录内容", "processes": ["chrome"], "note": "网页缓存，自动重建" },
+    { "id": "chrome-code",      "category": "chrome", "risk": "safe", "label": "Chrome Code Cache",           "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Code Cache",             "kind": "目录内容", "processes": ["chrome"], "note": "JS 编译缓存" },
+    { "id": "chrome-gpu",       "category": "chrome", "risk": "safe", "label": "Chrome GPUCache",             "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\GPUCache",               "kind": "目录内容", "processes": ["chrome"], "note": "GPU 着色器缓存" },
+    { "id": "chrome-sw",        "category": "chrome", "risk": "low",  "label": "Chrome Service Worker",       "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Service Worker",         "kind": "目录内容", "processes": ["chrome"], "note": "离线缓存，首次打开需重新拉取" },
+    { "id": "chrome-crx",       "category": "chrome", "risk": "safe", "label": "Chrome component_crx_cache",  "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\component_crx_cache",            "kind": "目录内容", "processes": ["chrome"], "note": "组件缓存" },
+    { "id": "chrome-ext-crx",   "category": "chrome", "risk": "safe", "label": "Chrome extensions_crx_cache", "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\extensions_crx_cache",           "kind": "目录内容", "processes": ["chrome"], "note": "扩展安装包缓存" },
+    { "id": "chrome-opt-model", "category": "chrome", "risk": "low",  "label": "Chrome optimization_guide_model", "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\optimization_guide_model_store", "kind": "目录内容", "processes": ["chrome"], "note": "本地优化模型缓存，可按需重下" },
+    { "id": "chrome-crl",       "category": "chrome", "risk": "safe", "label": "Chrome CertificateRevocation", "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\CertificateRevocation",         "kind": "目录内容", "processes": ["chrome"], "note": "证书吊销列表缓存" },
+    { "id": "chrome-sb",        "category": "chrome", "risk": "safe", "label": "Chrome Safe Browsing",        "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Safe Browsing",                 "kind": "目录内容", "processes": ["chrome"], "note": "安全浏览库缓存，自动更新" },
+    { "id": "chrome-tts",       "category": "chrome", "risk": "low",  "label": "Chrome WasmTtsEngine",        "path": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\WasmTtsEngine",                 "kind": "目录内容", "processes": ["chrome"], "note": "语音引擎缓存，可重下" }
+  ]
+}

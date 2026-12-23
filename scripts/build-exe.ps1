@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '1.2.0'
+    [string]$Version = '1.3.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,7 +53,17 @@ try {
         Copy-Item -LiteralPath $src -Destination $dst -Force
     }
 
-    # 复制文档截图（README 文档指南预览用）
+    # 复制插件化规则库 rules/*.json
+    $rulesSrcDir = Join-Path $rootDir 'rules'
+    if (Test-Path -LiteralPath $rulesSrcDir) {
+        $rulesDstDir = Join-Path $stageDir 'rules'
+        New-Item -ItemType Directory -Path $rulesDstDir -Force | Out-Null
+        Get-ChildItem -LiteralPath $rulesSrcDir -Filter '*.json' -File | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $rulesDstDir $_.Name) -Force
+        }
+    }
+
+    # 复制文档截图
     $imgSrcDir = Join-Path $rootDir 'docs\images'
     if (Test-Path -LiteralPath $imgSrcDir) {
         $imgDstDir = Join-Path $stageDir 'docs\images'
@@ -69,7 +79,14 @@ try {
 
     $exeName = "C2Cleaning-v$Version-win-x64.exe"
     $exePath = Join-Path $distDir $exeName
-    $csPath = Join-Path $rootDir 'src\launcher\Program.cs'
+    $csSrc = [System.IO.File]::ReadAllText((Join-Path $rootDir 'src\launcher\Program.cs'), [System.Text.Encoding]::UTF8)
+    $cleanVer = $Version.TrimStart('v')
+    $asmVer = ($cleanVer -split '\.')[0..2] -join '.'
+    $csSrc = $csSrc -replace 'AssemblyVersion\("[^"]+"\)', "AssemblyVersion(`"$asmVer.0`")"
+    $csSrc = $csSrc -replace 'AssemblyFileVersion\("[^"]+"\)', "AssemblyFileVersion(`"$asmVer.0`")"
+    $csSrc = $csSrc -replace 'AppVersion = "[^"]+";', "AppVersion = `"$cleanVer`";"
+    $tmpCs = Join-Path $stageDir 'Program.cs'
+    [System.IO.File]::WriteAllText($tmpCs, $csSrc, [System.Text.UTF8Encoding]::new($false))
 
     & $csc /nologo /target:winexe /optimize+ /platform:anycpu `
         "/out:$exePath" `
@@ -77,7 +94,7 @@ try {
         /r:System.IO.Compression.dll `
         /r:System.IO.Compression.FileSystem.dll `
         /r:System.Windows.Forms.dll `
-        $csPath
+        $tmpCs
     if ($LASTEXITCODE -ne 0) { throw "csc.exe 编译失败 (exit=$LASTEXITCODE)" }
 
     $checksums = New-Object System.Collections.Generic.List[string]

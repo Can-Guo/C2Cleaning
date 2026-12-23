@@ -1,7 +1,8 @@
 ﻿#requires -Version 5.1
 <#
-  C 盘用户侧定期清理脚本（无需管理员）
+  C 盘用户侧定期清理脚本（无需管理员）—— v1.3.0 规则库驱动版
   路径约定：位于 <repo>/src/core/cleanup-user.ps1
+    - 规则：<repo>/rules/*.json（排除 system.json）
     - 配置：<repo>/config.json
     - 日志：<repo>/logs/cleanup-user-log.txt
     - 快照：<repo>/history/last-dryrun.json | last-user-run.json
@@ -19,6 +20,7 @@ if ([string]::IsNullOrWhiteSpace($coreDir)) {
     try { $coreDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $coreDir = (Get-Location).Path }
 }
 $rootDir = Split-Path -Parent (Split-Path -Parent $coreDir)
+$rulesDir = Join-Path $rootDir 'rules'
 $logsDir = Join-Path $rootDir 'logs'
 $historyDir = Join-Path $rootDir 'history'
 if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
@@ -40,6 +42,7 @@ if ($cfg -and $cfg.thresholds) {
 if ($cfg -and $cfg.protectPaths) {
     $protectPaths = @($cfg.protectPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { [string]$_ })
 }
+
 $excludeExact = @{}
 if (-not [string]::IsNullOrWhiteSpace($ExcludeFile) -and (Test-Path -LiteralPath $ExcludeFile)) {
     try {
@@ -48,12 +51,6 @@ if (-not [string]::IsNullOrWhiteSpace($ExcludeFile) -and (Test-Path -LiteralPath
             if (-not [string]::IsNullOrWhiteSpace($ep)) { $excludeExact[([string]$ep).ToLowerInvariant()] = $true }
         }
     } catch {}
-}
-
-function Test-PathExcluded {
-    param([string]$Path)
-    if ($excludeExact.Count -eq 0) { return $false }
-    return $excludeExact.ContainsKey($Path.ToLowerInvariant())
 }
 
 function Test-CategoryEnabled {
@@ -70,6 +67,18 @@ function Test-PathProtected {
         if ($Path.IndexOf($p, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
     }
     return $false
+}
+
+function Test-PathExcluded {
+    param([string]$Path)
+    if ($excludeExact.Count -eq 0) { return $false }
+    return $excludeExact.ContainsKey($Path.ToLowerInvariant())
+}
+
+function Expand-RulePath {
+    param([string]$RawPath)
+    if ([string]::IsNullOrWhiteSpace($RawPath)) { return '' }
+    return [System.Environment]::ExpandEnvironmentVariables($RawPath)
 }
 
 function Get-FreeGB {
@@ -90,6 +99,30 @@ function SzGB {
     } catch { return 0 }
 }
 
+# 一次性缓存当前运行中的进程名（大小写不敏感集合，毫秒级）
+$runningProcSet = @{}
+try {
+    foreach ($proc in (Get-Process -ErrorAction SilentlyContinue)) {
+        if ($proc.ProcessName) { $runningProcSet[$proc.ProcessName.ToLowerInvariant()] = $proc.ProcessName }
+    }
+} catch {}
+
+function Get-ActiveLocks {
+    param([string[]]$ProcNames)
+    if (-not $ProcNames -or $ProcNames.Count -eq 0) { return @() }
+    $hits = New-Object System.Collections.Generic.List[string]
+    $dedup = @{}
+    foreach ($pn in $ProcNames) {
+        if ([string]::IsNullOrWhiteSpace($pn)) { continue }
+        $key = $pn.ToLowerInvariant()
+        if ($runningProcSet.ContainsKey($key) -and -not $dedup.ContainsKey($key)) {
+            $dedup[$key] = $true
+            $hits.Add([string]$runningProcSet[$key])
+        }
+    }
+    return $hits.ToArray()
+}
+
 $logPath = Join-Path $logsDir 'cleanup-user-log.txt'
 if (Test-Path -LiteralPath $logPath) {
     try {
@@ -106,86 +139,118 @@ function Write-Log {
     try { Add-Content -LiteralPath $logPath -Value $l -Encoding UTF8 } catch {}
 }
 
-$U = $env:USERPROFILE
-$L = Join-Path $U 'AppData\Local'
-$R = Join-Path $U 'AppData\Roaming'
+# 动态加载 rules/*.json（排除 system.json）
+$dirTargets = New-Object System.Collections.Generic.List[object]
+$fileRules = New-Object System.Collections.Generic.List[object]
+$loadedPacks = 0
 
-# 分类白名单目录目标
-$dirTargets = @(
-    @{ Category = 'temp';     Label = '用户临时文件 Temp';                  Path = "$L\Temp" },
-    @{ Category = 'temp';     Label = '崩溃转储 CrashDumps';                Path = "$L\CrashDumps" },
-    @{ Category = 'pkg';      Label = 'uv 缓存';                            Path = "$L\uv\cache" },
-    @{ Category = 'pkg';      Label = 'npm 缓存';                           Path = "$L\npm-cache" },
-    @{ Category = 'pkg';      Label = 'pnpm store';                         Path = "$L\pnpm\store" },
-    @{ Category = 'pkg';      Label = 'pnpm 缓存';                          Path = "$L\pnpm-cache" },
-    @{ Category = 'pkg';      Label = 'pip 缓存';                           Path = "$L\pip\cache" },
-    @{ Category = 'edge';     Label = 'Edge Cache';                         Path = "$L\Microsoft\Edge\User Data\Default\Cache" },
-    @{ Category = 'edge';     Label = 'Edge Code Cache';                    Path = "$L\Microsoft\Edge\User Data\Default\Code Cache" },
-    @{ Category = 'edge';     Label = 'Edge GPUCache';                      Path = "$L\Microsoft\Edge\User Data\Default\GPUCache" },
-    @{ Category = 'edge';     Label = 'Edge Service Worker';                Path = "$L\Microsoft\Edge\User Data\Default\Service Worker" },
-    @{ Category = 'edge';     Label = 'Edge component_crx_cache';           Path = "$L\Microsoft\Edge\User Data\component_crx_cache" },
-    @{ Category = 'edge';     Label = 'Edge GrShaderCache';                 Path = "$L\Microsoft\Edge\User Data\GrShaderCache" },
-    @{ Category = 'edge';     Label = 'Edge ShaderCache';                   Path = "$L\Microsoft\Edge\User Data\ShaderCache" },
-    @{ Category = 'chrome';   Label = 'Chrome Cache';                       Path = "$L\Google\Chrome\User Data\Default\Cache" },
-    @{ Category = 'chrome';   Label = 'Chrome Code Cache';                  Path = "$L\Google\Chrome\User Data\Default\Code Cache" },
-    @{ Category = 'chrome';   Label = 'Chrome GPUCache';                    Path = "$L\Google\Chrome\User Data\Default\GPUCache" },
-    @{ Category = 'chrome';   Label = 'Chrome Service Worker';              Path = "$L\Google\Chrome\User Data\Default\Service Worker" },
-    @{ Category = 'chrome';   Label = 'Chrome component_crx_cache';         Path = "$L\Google\Chrome\User Data\component_crx_cache" },
-    @{ Category = 'chrome';   Label = 'Chrome extensions_crx_cache';        Path = "$L\Google\Chrome\User Data\extensions_crx_cache" },
-    @{ Category = 'chrome';   Label = 'Chrome optimization_guide_model';    Path = "$L\Google\Chrome\User Data\optimization_guide_model_store" },
-    @{ Category = 'chrome';   Label = 'Chrome CertificateRevocation';       Path = "$L\Google\Chrome\User Data\CertificateRevocation" },
-    @{ Category = 'chrome';   Label = 'Chrome Safe Browsing';               Path = "$L\Google\Chrome\User Data\Safe Browsing" },
-    @{ Category = 'chrome';   Label = 'Chrome WasmTtsEngine';               Path = "$L\Google\Chrome\User Data\WasmTtsEngine" },
-    @{ Category = 'jianying'; Label = '剪映日志 Log';                       Path = "$L\JianyingPro\User Data\Log" },
-    @{ Category = 'jianying'; Label = '剪映缓存 Cache';                     Path = "$L\JianyingPro\User Data\Cache" },
-    @{ Category = 'jianying'; Label = '剪映内嵌浏览器 CEF';                 Path = "$L\JianyingPro\User Data\CEF" },
-    @{ Category = 'doubao';   Label = '豆包 gecko_cache';                   Path = "$L\Doubao\User Data\gecko_cache" },
-    @{ Category = 'doubao';   Label = '豆包 sandbox_runtime';               Path = "$L\Doubao\User Data\sandbox_runtime" },
-    @{ Category = 'doubao';   Label = '豆包 hot_fix';                       Path = "$L\Doubao\User Data\hot_fix" },
-    @{ Category = 'doubao';   Label = '豆包 sandbox_envs_dir';              Path = "$L\Doubao\User Data\Default\sandbox_envs_dir" },
-    @{ Category = 'other';    Label = 'WinGet 下载包';                      Path = "$L\Microsoft\WinGet\Packages" },
-    @{ Category = 'other';    Label = 'OneDrive 日志';                      Path = "$L\Microsoft\OneDrive\logs" },
-    @{ Category = 'lark';     Label = '飞书更新包 update';                  Path = "$R\LarkShell\update" },
-    @{ Category = 'lark';     Label = '飞书 sandbox_runtime';               Path = "$R\LarkShell\sandbox_runtime" },
-    @{ Category = 'lark';     Label = '飞书 sdk_storage 日志';              Path = "$R\LarkShell\sdk_storage\log" },
-    @{ Category = 'wechat';   Label = '微信 xwechat 日志';                  Path = "$R\Tencent\xwechat\log" },
-    @{ Category = 'wechat';   Label = '企业微信补丁 patch';                 Path = "$R\Tencent\WXWork\patch" },
-    @{ Category = 'dreamina'; Label = '即梦更新包';                         Path = "$R\dreamina-desktop\updates\packages" },
-    @{ Category = 'dreamina'; Label = '即梦缓存';                           Path = "$R\dreamina-desktop\Cache" },
-    @{ Category = 'editors';  Label = 'Cursor CachedData';                  Path = "$R\Cursor\CachedData" },
-    @{ Category = 'editors';  Label = 'Cursor logs';                        Path = "$R\Cursor\logs" },
-    @{ Category = 'editors';  Label = 'VS Code Cache';                      Path = "$R\Code\Cache" },
-    @{ Category = 'editors';  Label = 'VS Code CachedData';                 Path = "$R\Code\CachedData" },
-    @{ Category = 'editors';  Label = 'VS Code Code Cache';                 Path = "$R\Code\Code Cache" },
-    @{ Category = 'editors';  Label = 'VS Code GPUCache';                   Path = "$R\Code\GPUCache" },
-    @{ Category = 'editors';  Label = 'VS Code logs';                       Path = "$R\Code\logs" },
-    @{ Category = 'editors';  Label = 'VS Code CachedExtensionVSIXs';       Path = "$R\Code\CachedExtensionVSIXs" }
-)
-
-$ahaUsers = Join-Path $R 'LarkShell\aha\users'
-if (Test-Path -LiteralPath $ahaUsers -ErrorAction SilentlyContinue) {
-    foreach ($u in (Get-ChildItem -LiteralPath $ahaUsers -Directory -Force -ErrorAction SilentlyContinue)) {
-        foreach ($sub in @(
-            @{ Rel = 'profile_explorer\Service Worker'; Label = "飞书 SW ($($u.Name))" },
-            @{ Rel = 'profile_explorer\Cache';          Label = "飞书 Cache ($($u.Name))" },
-            @{ Rel = 'profile_explorer\Code Cache';     Label = "飞书 Code Cache ($($u.Name))" },
-            @{ Rel = 'doubao\sandbox_envs_dir';         Label = "飞书内嵌豆包沙箱 ($($u.Name))" }
-        )) {
-            $dirTargets += @{ Category = 'lark'; Label = $sub.Label; Path = (Join-Path $u.FullName $sub.Rel) }
+if (Test-Path -LiteralPath $rulesDir) {
+    $packFiles = Get-ChildItem -LiteralPath $rulesDir -Filter '*.json' -File -ErrorAction SilentlyContinue |
+                 Where-Object { $_.Name -ne 'system.json' } | Sort-Object Name
+    foreach ($pf in $packFiles) {
+        try {
+            $pack = [System.IO.File]::ReadAllText($pf.FullName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            $loadedPacks++
+            foreach ($r in @($pack.rules)) {
+                if (-not $r -or -not $r.path) { continue }
+                $procs = if ($r.processes) { @($r.processes | ForEach-Object { [string]$_ }) } else { @() }
+                $dirTargets.Add(@{
+                    Id        = [string]$r.id
+                    Category  = [string]$r.category
+                    Risk      = $(if ($r.risk) { [string]$r.risk } else { 'low' })
+                    Label     = [string]$r.label
+                    Path      = (Expand-RulePath ([string]$r.path))
+                    Kind      = $(if ($r.kind) { [string]$r.kind } else { '目录内容' })
+                    Processes = $procs
+                    Note      = $(if ($r.note) { [string]$r.note } else { '' })
+                })
+            }
+            foreach ($dr in @($pack.dynamicRules)) {
+                if (-not $dr -or -not $dr.type -or -not $dr.root) { continue }
+                $rootPath = Expand-RulePath ([string]$dr.root)
+                $procs = if ($dr.processes) { @($dr.processes | ForEach-Object { [string]$_ }) } else { @() }
+                $baseRisk = if ($dr.risk) { [string]$dr.risk } else { 'low' }
+                $baseNote = if ($dr.note) { [string]$dr.note } else { '' }
+                switch ([string]$dr.type) {
+                    'childDirsMatch' {
+                        if (Test-Path -LiteralPath $rootPath -ErrorAction SilentlyContinue) {
+                            $rx = [string]$dr.regex
+                            $pfx = [string]$dr.labelPrefix
+                            foreach ($u in (Get-ChildItem -LiteralPath $rootPath -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $rx })) {
+                                $dirTargets.Add(@{
+                                    Id = "$($dr.id):$($u.Name)"; Category = [string]$dr.category; Risk = $baseRisk
+                                    Label = "$pfx$($u.Name)"; Path = $u.FullName; Kind = '目录内容'
+                                    Processes = $procs; Note = $baseNote
+                                })
+                            }
+                        }
+                    }
+                    'packagesSubdirs' {
+                        if (Test-Path -LiteralPath $rootPath -ErrorAction SilentlyContinue) {
+                            $pfx = [string]$dr.labelPrefix
+                            foreach ($pkg in (Get-ChildItem -LiteralPath $rootPath -Directory -Force -ErrorAction SilentlyContinue)) {
+                                foreach ($sub in @($dr.subdirs)) {
+                                    $dirTargets.Add(@{
+                                        Id = "$($dr.id):$($pkg.Name):$sub"; Category = [string]$dr.category; Risk = $baseRisk
+                                        Label = "$pfx$($pkg.Name)\$sub"; Path = (Join-Path $pkg.FullName ([string]$sub)); Kind = '目录内容'
+                                        Processes = $procs; Note = $baseNote
+                                    })
+                                }
+                            }
+                        }
+                    }
+                    'profileSubdirs' {
+                        if (Test-Path -LiteralPath $rootPath -ErrorAction SilentlyContinue) {
+                            foreach ($u in (Get-ChildItem -LiteralPath $rootPath -Directory -Force -ErrorAction SilentlyContinue)) {
+                                foreach ($sub in @($dr.subdirs)) {
+                                    $subRisk = if ($sub.risk) { [string]$sub.risk } else { $baseRisk }
+                                    $subNote = if ($sub.note) { [string]$sub.note } else { $baseNote }
+                                    $dirTargets.Add(@{
+                                        Id = "$($dr.id):$($u.Name):$($sub.rel)"; Category = [string]$dr.category; Risk = $subRisk
+                                        Label = "$($sub.label) ($($u.Name))"; Path = (Join-Path $u.FullName ([string]$sub.rel)); Kind = '目录内容'
+                                        Processes = $procs; Note = $subNote
+                                    })
+                                }
+                            }
+                        }
+                    }
+                    'filesGlob' {
+                        $fileRules.Add(@{
+                            Id = [string]$dr.id; Category = [string]$dr.category; Risk = $baseRisk
+                            Root = $rootPath; Filter = [string]$dr.filter; LabelPrefix = [string]$dr.labelPrefix
+                            Processes = $procs; Note = $baseNote
+                        })
+                    }
+                }
+            }
+        } catch {
+            Write-Log "[警告] 规则包加载失败：$($pf.Name) - $($_.Exception.Message)"
         }
     }
+} else {
+    Write-Log "[错误] 未找到规则目录：$rulesDir"
 }
 
 $started = Get-Date
 $freeStart = Get-FreeGB
-Write-Log "==== 用户侧清理开始 | DryRun=$DryRun | 可用 $freeStart GB | 用户 $env:USERNAME ===="
+Write-Log "==== 用户侧清理开始 | DryRun=$DryRun | 规则包=$loadedPacks | 候选=$($dirTargets.Count) | 可用 $freeStart GB | 用户 $env:USERNAME ===="
 
 $total = 0.0
 $seen = @{}
 $items = New-Object System.Collections.Generic.List[object]
+$globalLocks = @{}
+
+function Register-GlobalLocks {
+    param([string[]]$Procs)
+    foreach ($p in $Procs) {
+        if (-not [string]::IsNullOrWhiteSpace($p)) { $globalLocks[$p.ToLowerInvariant()] = $p }
+    }
+}
 
 function Invoke-ContentClean {
-    param([string]$Path, [string]$Category, [string]$Label)
+    param($Target)
+    $Path = $Target.Path
+    $Category = $Target.Category
     if (-not (Test-CategoryEnabled $Category)) { return 0 }
     if (Test-PathProtected $Path) { return 0 }
     if (Test-PathExcluded $Path) {
@@ -199,11 +264,17 @@ function Invoke-ContentClean {
     $sz = SzGB $Path
     if ($sz -lt $minCleanSizeGB) { return 0 }
 
+    $activeProcs = @(Get-ActiveLocks $Target.Processes)
+    Register-GlobalLocks $activeProcs
+
     if ($DryRun) {
-        Write-Log ("[DRY] {0,8:N3} GB  {1}" -f $sz, $Path)
+        $lockTag = if ($activeProcs.Count -gt 0) { " [运行中: $($activeProcs -join ',')]" } else { '' }
+        Write-Log ("[DRY] {0,8:N3} GB  {1}{2}" -f $sz, $Path, $lockTag)
         $items.Add([pscustomobject]@{
-            category = $Category; label = $Label; path = $Path
-            kind = '目录内容'; beforeGB = $sz; freedGB = 0; afterGB = $sz
+            id = $Target.Id; category = $Category; risk = $Target.Risk
+            label = $Target.Label; path = $Path; kind = $Target.Kind
+            note = $Target.Note; runningProcs = $activeProcs; lockedHint = ''
+            beforeGB = $sz; freedGB = 0; afterGB = $sz
         })
         return $sz
     }
@@ -212,64 +283,66 @@ function Invoke-ContentClean {
     $after = SzGB $Path
     $freed = [math]::Round($sz - $after, 3)
     if ($freed -lt 0) { $freed = 0 }
-    Write-Log ("[{0,6:N3} GB] {1}  (剩余 {2:N3} GB)" -f $freed, $Path, $after)
+    $hint = ''
+    if ($after -gt 0.005) {
+        if ($activeProcs.Count -gt 0) {
+            $hint = "可能被 $($activeProcs -join '/') 占用，关闭后重跑可释放剩余 $after GB"
+            Write-Log ("[{0,6:N3} GB] {1}  (剩余 {2:N3} GB) -> {3}" -f $freed, $Path, $after, $hint)
+        } else {
+            $hint = "仍有 $after GB 被系统或其他进程占用，已安全跳过"
+            Write-Log ("[{0,6:N3} GB] {1}  (剩余 {2:N3} GB)" -f $freed, $Path, $after)
+        }
+    } else {
+        Write-Log ("[{0,6:N3} GB] {1}  (剩余 {2:N3} GB)" -f $freed, $Path, $after)
+    }
     $items.Add([pscustomobject]@{
-        category = $Category; label = $Label; path = $Path
-        kind = '目录内容'; beforeGB = $sz; freedGB = $freed; afterGB = $after
+        id = $Target.Id; category = $Category; risk = $Target.Risk
+        label = $Target.Label; path = $Path; kind = $Target.Kind
+        note = $Target.Note; runningProcs = $activeProcs; lockedHint = $hint
+        beforeGB = $sz; freedGB = $freed; afterGB = $after
     })
     return $freed
 }
 
 foreach ($t in $dirTargets) {
-    $r = Invoke-ContentClean -Path $t.Path -Category $t.Category -Label $t.Label
+    $r = Invoke-ContentClean -Target $t
     if ($r) { $total += $r }
 }
 
-if (Test-CategoryEnabled 'jianying') {
-    $jyDl = Join-Path $L 'JianyingPro\User Data\Download'
-    if ((Test-Path -LiteralPath $jyDl -ErrorAction SilentlyContinue) -and (-not (Test-PathProtected $jyDl))) {
-        $oldExe = Get-ChildItem -LiteralPath $jyDl -Force -File -Filter 'update_*.exe' -ErrorAction SilentlyContinue
-        foreach ($f in $oldExe) {
-            if (Test-PathProtected $f.FullName) { continue }
-            if (Test-PathExcluded $f.FullName) { Write-Log "[跳过] 本次已取消勾选：$($f.FullName)"; continue }
-            $sz = [math]::Round($f.Length / 1GB, 3)
-            if ($DryRun) {
-                Write-Log ("[DRY] {0,8:N3} GB  {1}" -f $sz, $f.FullName)
-                $total += $sz
-                $items.Add([pscustomobject]@{
-                    category = 'jianying'; label = "剪映旧安装包 $($f.Name)"; path = $f.FullName
-                    kind = '文件'; beforeGB = $sz; freedGB = 0; afterGB = $sz
-                })
-                continue
-            }
-            try {
-                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop
-                $total += $sz
-                Write-Log ("[{0,6:N3} GB] {1}" -f $sz, $f.FullName)
-                $items.Add([pscustomobject]@{
-                    category = 'jianying'; label = "剪映旧安装包 $($f.Name)"; path = $f.FullName
-                    kind = '文件'; beforeGB = $sz; freedGB = $sz; afterGB = 0
-                })
-            } catch {}
+foreach ($fr in $fileRules) {
+    if (-not (Test-CategoryEnabled $fr.Category)) { continue }
+    if (-not (Test-Path -LiteralPath $fr.Root -ErrorAction SilentlyContinue)) { continue }
+    if (Test-PathProtected $fr.Root) { continue }
+    $activeProcs = @(Get-ActiveLocks $fr.Processes)
+    foreach ($f in (Get-ChildItem -LiteralPath $fr.Root -Force -File -Filter $fr.Filter -ErrorAction SilentlyContinue)) {
+        if (Test-PathProtected $f.FullName) { continue }
+        if (Test-PathExcluded $f.FullName) { Write-Log "[跳过] 本次已取消勾选：$($f.FullName)"; continue }
+        $sz = [math]::Round($f.Length / 1GB, 3)
+        Register-GlobalLocks $activeProcs
+        if ($DryRun) {
+            Write-Log ("[DRY] {0,8:N3} GB  {1}" -f $sz, $f.FullName)
+            $total += $sz
+            $items.Add([pscustomobject]@{
+                id = "$($fr.Id):$($f.Name)"; category = $fr.Category; risk = $fr.Risk
+                label = "$($fr.LabelPrefix)$($f.Name)"; path = $f.FullName; kind = '文件'
+                note = $fr.Note; runningProcs = $activeProcs; lockedHint = ''
+                beforeGB = $sz; freedGB = 0; afterGB = $sz
+            })
+            continue
         }
-    }
-}
-
-if (Test-CategoryEnabled 'updaters') {
-    foreach ($u in (Get-ChildItem -LiteralPath $L -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'updater' })) {
-        $r = Invoke-ContentClean -Path $u.FullName -Category 'updaters' -Label "更新器 $($u.Name)"
-        if ($r) { $total += $r }
-    }
-}
-
-if (Test-CategoryEnabled 'packages') {
-    $pkgRoot = Join-Path $L 'Packages'
-    if (Test-Path -LiteralPath $pkgRoot -ErrorAction SilentlyContinue) {
-        foreach ($pkg in (Get-ChildItem -LiteralPath $pkgRoot -Directory -Force -ErrorAction SilentlyContinue)) {
-            foreach ($sub in @('LocalCache', 'TempState')) {
-                $r = Invoke-ContentClean -Path (Join-Path $pkg.FullName $sub) -Category 'packages' -Label "UWP $($pkg.Name)\$sub"
-                if ($r) { $total += $r }
-            }
+        try {
+            Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop
+            $total += $sz
+            Write-Log ("[{0,6:N3} GB] {1}" -f $sz, $f.FullName)
+            $items.Add([pscustomobject]@{
+                id = "$($fr.Id):$($f.Name)"; category = $fr.Category; risk = $fr.Risk
+                label = "$($fr.LabelPrefix)$($f.Name)"; path = $f.FullName; kind = '文件'
+                note = $fr.Note; runningProcs = $activeProcs; lockedHint = ''
+                beforeGB = $sz; freedGB = $sz; afterGB = 0
+            })
+        } catch {
+            $hint = if ($activeProcs.Count -gt 0) { "可能被 $($activeProcs -join '/') 占用" } else { '文件被占用，已跳过' }
+            Write-Log "[跳过] $($f.FullName) -> $hint"
         }
     }
 }
@@ -281,16 +354,19 @@ if ((-not $DryRun) -and (-not $SkipRecycleBin) -and (Test-CategoryEnabled 'recyc
 $afterGB = Get-FreeGB
 $elapsedSec = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
 $totalRounded = [math]::Round($total, 3)
+$activeLockList = @($globalLocks.Values | Sort-Object)
 
 $summaryObj = [ordered]@{
-    timestamp  = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
-    dryRun     = [bool]$DryRun
-    freeBefore = $freeStart
-    freeAfter  = $afterGB
-    totalGB    = $totalRounded
-    elapsedSec = $elapsedSec
-    itemCount  = $items.Count
-    items      = @($items | Sort-Object -Property beforeGB -Descending)
+    timestamp   = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    dryRun      = [bool]$DryRun
+    rulePacks   = $loadedPacks
+    freeBefore  = $freeStart
+    freeAfter   = $afterGB
+    totalGB     = $totalRounded
+    elapsedSec  = $elapsedSec
+    itemCount   = $items.Count
+    activeLocks = $activeLockList
+    items       = @($items | Sort-Object -Property beforeGB -Descending)
 }
 $jsonFile = Join-Path $historyDir ($(if ($DryRun) { 'last-dryrun.json' } else { 'last-user-run.json' }))
 try {
@@ -298,7 +374,8 @@ try {
 } catch {}
 
 if ($DryRun) {
-    Write-Log "==== 预览完成 | 预计可释放合计 $totalRounded GB | 命中 $($items.Count) 项 | 耗时 ${elapsedSec}s | 当前可用 $afterGB GB ===="
+    $lockNote = if ($activeLockList.Count -gt 0) { " | 检测到运行中进程: $($activeLockList -join ', ')" } else { '' }
+    Write-Log "==== 预览完成 | 预计可释放合计 $totalRounded GB | 命中 $($items.Count) 项 | 耗时 ${elapsedSec}s$lockNote | 当前可用 $afterGB GB ===="
     Write-Log "（DryRun：未删除任何文件）"
 } else {
     Write-Log "==== 完成 | 目录释放合计 $totalRounded GB | 命中 $($items.Count) 项 | 耗时 ${elapsedSec}s | 最终可用 $afterGB GB | 日志 $logPath ===="

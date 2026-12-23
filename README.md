@@ -18,7 +18,13 @@ C2Cleaning/
 ├── 打开可视化控制台.cmd           # 推荐入口：启动本地 HTML 交互控制台
 ├── 启动C盘清理.cmd               # 命令行交互菜单入口
 ├── config.json                  # 统一配置文件（周期、阈值、分类开关、保护路径）
+├── rules/                       # 插件化 JSON 规则库（支持社区 PR 扩展新软件）
+│   ├── browsers.json            # Edge / Chrome 缓存规则
+│   ├── dev-ai.json              # 临时文件 / 包管理器 / 编辑器 / 动态更新器规则
+│   ├── cn-apps.json             # 常见国产办公与剪辑软件缓存规则
+│   └── system.json              # Windows 系统侧清理项与风险等级定义
 ├── src/
+│   ├── launcher/Program.cs      # 零依赖单文件 EXE 启动器源码
 │   ├── ui/
 │   │   ├── dashboard.html       # 零依赖 Apple 风格 HTML UI（离线/在线双模）
 │   │   └── dashboard-data.js    # 运行时自动生成的数据快照（.gitignore 忽略）
@@ -30,7 +36,10 @@ C2Cleaning/
 ├── scripts/
 │   ├── start-ui.ps1             # 本地 TcpListener Web 服务（仅 127.0.0.1 + 随机令牌）
 │   ├── start-cleanup.ps1        # 命令行菜单逻辑
-│   └── install-task.ps1         # 注册/更新/暂停/卸载 Windows 计划任务
+│   ├── install-task.ps1         # 注册/更新/暂停/卸载 Windows 计划任务
+│   └── build-exe.ps1            # 一键构建单文件 EXE、ZIP 与 SHA256SUMS
+├── .github/workflows/
+│   └── release.yml              # 推送 v* 标签自动测试、构建 EXE 并发布 GitHub Release
 ├── tests/
 │   └── verify.ps1               # 自动化自检脚本（AST、BOM、JSON、JS、HTTP+CSRF）
 ├── docs/
@@ -106,7 +115,7 @@ flowchart LR
 ![总览页（蓝色主题，浅色模式）](docs/images/ui-overview-blue.png)
 
 - **顶部磨砂导航栏**：
-  - 左侧显示 `C2Cleaning`、版本号徽章（**`v1.2.0`**）及运行模式徽章：`本地控制台`（可交互执行操作）或 `静态快照`（双击 `src/ui/dashboard.html` 直接查看，仅只读）。
+  - 左侧显示 `C2Cleaning`、版本号徽章（**`v1.3.0`**）及运行模式徽章：`本地控制台`（可交互执行操作）或 `静态快照`（双击 `src/ui/dashboard.html` 直接查看，仅只读）。
   - 右侧 **紫 / 蓝 / 绿** 三个圆点：一键切换主题色。
   - `↻` 刷新实时磁盘与任务状态；`◐` 切换浅色 / 深色模式；`⏻` 安全关闭本地服务（仅控制台模式显示）。
 - **页面导航栏（6 个胶囊标签页）**：`总览` / `待清理清单` / `历史记录` / `周期与配置` / `运行日志` / `文档指南`。
@@ -147,7 +156,8 @@ flowchart LR
 
 - **实时预览 `README.md`**：内置零依赖轻量 Markdown 渲染器，支持标题、GitHub `CAUTION / WARNING / NOTE` 警示框、表格、代码块、列表与本地截图。在线控制台通过 `GET /api/readme` 与安全受限的 `GET /docs/images/<filename>` 实时读取；离线静态模式则直接读取内嵌快照与相对路径图片。
 - **顶部操作按钮**：提供 **「刷新文档」** 与 **「查看源码 / 预览排版」** 切换按钮。
-- **项目信息与两行页脚**：顶部导航栏显示版本号（**`v1.2.0`**）；文档页顶部信息条与页面底部两行页脚集中展示 **版本号、GitHub 仓库链接（`github.com/Can-Guo/C2Cleaning ↗`）、`文档指南` 快捷跳转、`© 2026 Can-Guo` 版权信息** 以及备份提醒。
+- **风险徽章与运行中进程提示（v1.3.0 新增）**：每条记录均显示风险等级（`可自动重建` / `低风险` / `注意` / `高风险`）并支持按风险筛选；若对应软件正在运行（如 `msedge`、`Code`、`Feishu`），页内与确认弹窗都会给出**关闭进程可释放更彻底**的提示。
+- **项目信息与两行页脚**：顶部导航栏显示版本号（**`v1.3.0`**）；文档页顶部信息条与页面底部两行页脚集中展示 **版本号、GitHub 仓库链接（`github.com/Can-Guo/C2Cleaning ↗`）、`文档指南` 快捷跳转、`© 2026 Can-Guo` 版权信息** 以及备份提醒。
 
 ---
 

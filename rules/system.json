@@ -1,0 +1,22 @@
+{
+  "pack": "system",
+  "title": "Windows 系统侧缓存与组件库（需 UAC 提权）",
+  "description": "定义完整清理弹窗中展示的系统侧清单、风险等级与说明",
+  "targets": [
+    { "id": "wu",          "label": "Windows 更新下载缓存",     "path": "C:\\Windows\\SoftwareDistribution\\Download",            "kind": "目录内容", "risk": "safe",    "optionalIfMissing": false, "note": "只清内容，保留目录（会临时启停 wuauserv/bits）" },
+    { "id": "panther",     "label": "系统升级日志 Panther",     "path": "C:\\Windows\\Panther",                                   "kind": "目录内容", "risk": "low",     "optionalIfMissing": false, "note": "只清内容，保留目录（删除升级诊断日志）" },
+    { "id": "logs",        "label": "Windows 系统日志 Logs",    "path": "C:\\Windows\\Logs",                                      "kind": "目录内容", "risk": "safe",    "optionalIfMissing": false, "note": "只清内容，保留目录" },
+    { "id": "wintemp",     "label": "系统临时目录 Temp",        "path": "C:\\Windows\\Temp",                                      "kind": "目录内容", "risk": "safe",    "optionalIfMissing": false, "note": "只清内容，保留目录" },
+    { "id": "wer_archive", "label": "错误报告 WER 归档",        "path": "C:\\ProgramData\\Microsoft\\Windows\\WER\\ReportArchive", "kind": "目录内容", "risk": "safe",    "optionalIfMissing": false, "note": "历史错误报告归档" },
+    { "id": "wer_queue",   "label": "错误报告 WER 队列",        "path": "C:\\ProgramData\\Microsoft\\Windows\\WER\\ReportQueue",   "kind": "目录内容", "risk": "safe",    "optionalIfMissing": false, "note": "待上传错误报告" },
+    { "id": "livekernel",  "label": "内核实时转储",             "path": "C:\\Windows\\LiveKernelReports",                         "kind": "目录内容", "risk": "safe",    "optionalIfMissing": false, "note": "历史内核调试转储" },
+    { "id": "minidump",    "label": "蓝屏小转储 Minidump",      "path": "C:\\Windows\\Minidump",                                  "kind": "目录内容", "risk": "safe",    "optionalIfMissing": false, "note": "历史蓝屏 dump 文件" },
+    { "id": "recycle",     "label": "回收站（全部 SID）",       "path": "C:\\$Recycle.Bin",                                       "kind": "清空内容", "risk": "caution", "optionalIfMissing": false, "note": "清空后无法还原，请先确认回收站无重要文件" },
+    { "id": "bt",          "label": "升级残留 $WINDOWS.~BT",    "path": "C:\\$WINDOWS.~BT",                                       "kind": "整目录",   "risk": "caution", "optionalIfMissing": true,  "note": "删除后无法用于升级回退" },
+    { "id": "ws",          "label": "升级残留 $WINDOWS.~WS",    "path": "C:\\$WINDOWS.~WS",                                       "kind": "整目录",   "risk": "caution", "optionalIfMissing": true,  "note": "删除后无法用于升级回退" },
+    { "id": "winre",       "label": "升级残留 $WinREAgent",     "path": "C:\\$WinREAgent",                                        "kind": "整目录",   "risk": "caution", "optionalIfMissing": true,  "note": "Windows 恢复环境临时残留" },
+    { "id": "windows_old", "label": "升级残留 Windows.old",     "path": "C:\\Windows.old",                                        "kind": "整目录",   "risk": "high",    "optionalIfMissing": true,  "note": "删除后将无法回退到上一版本 Windows" },
+    { "id": "do",          "label": "传递优化缓存",             "path": "Delete-DeliveryOptimizationCache",                       "kind": "系统命令", "risk": "safe",    "optionalIfMissing": false, "note": "提权后调用系统命令清理 P2P 更新缓存" },
+    { "id": "dism",        "label": "DISM 组件库清理 (WinSxS)", "path": "dism.exe /StartComponentCleanup /ResetBase",             "kind": "动态判断", "risk": "high",    "optionalIfMissing": false, "note": "会永久移除已安装 Windows 更新的回滚能力" }
+  ]
+}

@@ -42,6 +42,37 @@ try {
     else { Fail 'config.json missing required sections' }
 } catch { Fail "config.json invalid: $($_.Exception.Message)" }
 
+# 2.5 rules/*.json rule packs check
+$rulesDir = Join-Path $rootDir 'rules'
+$validRisks = @('safe','low','caution','high')
+$totalRules = 0
+if (Test-Path -LiteralPath $rulesDir) {
+    $packFiles = Get-ChildItem -LiteralPath $rulesDir -Filter '*.json' -File
+    if ($packFiles.Count -eq 0) { Fail 'rules/ has no JSON packs' }
+    foreach ($pf in $packFiles) {
+        try {
+            $pk = [System.IO.File]::ReadAllText($pf.FullName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            $items = @()
+            if ($pk.rules) { $items += @($pk.rules) }
+            if ($pk.dynamicRules) { $items += @($pk.dynamicRules) }
+            if ($pk.targets) { $items += @($pk.targets) }
+            foreach ($it in $items) {
+                if ($it.risk -and ($validRisks -notcontains [string]$it.risk)) {
+                    throw "Invalid risk '$($it.risk)' on rule '$($it.id)'"
+                }
+                if (-not $it.label -and -not $it.labelPrefix -and -not $it.subdirs) { throw "Missing label/labelPrefix/subdirs on rule '$($it.id)'" }
+            }
+            $totalRules += $items.Count
+            Pass ("Rule pack OK: rules\{0} ({1} entries)" -f $pf.Name, $items.Count)
+        } catch { Fail "Rule pack invalid ($($pf.Name)): $($_.Exception.Message)" }
+    }
+} else { Fail 'Missing rules/ directory' }
+
+# 2.6 DryRun smoke check (reads rules/*.json cleanly)
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $rootDir 'src\core\cleanup-user.ps1') -DryRun | Out-Null
+if ($LASTEXITCODE -eq 0) { Pass 'cleanup-user.ps1 -DryRun with rules/*.json OK' }
+else { Fail "cleanup-user.ps1 -DryRun failed (exit=$LASTEXITCODE)" }
+
 # 3. dashboard.html zero-CDN resource + JS check (allows external <a> hyperlinks like GitHub)
 $htmlPath = Join-Path $rootDir 'src\ui\dashboard.html'
 $html = [System.IO.File]::ReadAllText($htmlPath, [System.Text.Encoding]::UTF8)

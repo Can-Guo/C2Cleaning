@@ -1,6 +1,6 @@
 ﻿#requires -Version 5.1
 <#
-  生成 HTML 仪表盘快照数据 <repo>/src/ui/dashboard-data.js
+  生成 HTML 仪表盘快照数据 <repo>/src/ui/dashboard-data.js（v1.3.0 规则库驱动）
   路径约定：位于 <repo>/src/core/build-dashboard.ps1
 #>
 [CmdletBinding()]
@@ -15,6 +15,7 @@ if ([string]::IsNullOrWhiteSpace($coreDir)) {
     try { $coreDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $coreDir = (Get-Location).Path }
 }
 $rootDir = Split-Path -Parent (Split-Path -Parent $coreDir)
+$rulesDir = Join-Path $rootDir 'rules'
 $uiDir = Join-Path $rootDir 'src\ui'
 $logsDir = Join-Path $rootDir 'logs'
 $historyDir = Join-Path $rootDir 'history'
@@ -80,17 +81,9 @@ $dayMap = @{
 $schedLabel = if ($cfgFreq -eq 'Daily') { "每天 $cfgTime" } else { "每$($dayMap[$cfgDay]) $cfgTime" }
 
 $taskInfo = [ordered]@{
-    available      = $false
-    registered     = $false
-    enabled        = $false
-    state          = '未知'
-    runLevel       = ''
-    lastRun        = ''
-    lastResult     = $null
-    nextRun        = ''
-    schedule       = $schedLabel
-    registeredDesc = ''
-    taskPath       = "$taskPath$taskName"
+    available = $false; registered = $false; enabled = $false; state = '未知'
+    runLevel = ''; lastRun = ''; lastResult = $null; nextRun = ''
+    schedule = $schedLabel; registeredDesc = ''; taskPath = "$taskPath$taskName"
 }
 try {
     $t = Get-ScheduledTask -TaskPath $taskPath -TaskName $taskName -ErrorAction Stop
@@ -103,13 +96,9 @@ try {
         if ($t.Triggers -and $t.Triggers.Count -gt 0) {
             $trig = $t.Triggers[0]
             $tb = if ($trig.StartBoundary) { ([datetime]$trig.StartBoundary).ToString('HH:mm') } else { $cfgTime }
-            if ($trig.CimClass.CimClassName -match 'Daily') {
-                $taskInfo.registeredDesc = "每天 $tb"
-            } elseif ($trig.CimClass.CimClassName -match 'Weekly') {
-                $taskInfo.registeredDesc = "每周($($trig.DaysOfWeek)) $tb"
-            } else {
-                $taskInfo.registeredDesc = "$tb"
-            }
+            if ($trig.CimClass.CimClassName -match 'Daily') { $taskInfo.registeredDesc = "每天 $tb" }
+            elseif ($trig.CimClass.CimClassName -match 'Weekly') { $taskInfo.registeredDesc = "每周($($trig.DaysOfWeek)) $tb" }
+            else { $taskInfo.registeredDesc = "$tb" }
         }
         $ti = Get-ScheduledTaskInfo -TaskPath $taskPath -TaskName $taskName -ErrorAction SilentlyContinue
         if ($ti) {
@@ -125,9 +114,7 @@ try {
 
 # 4. DISM 节流状态
 $dismMarker = Join-Path $historyDir 'dism-last-date.txt'
-$dismLastDate = ''
-$dismDaysAgo = $null
-$dismNextInDays = $null
+$dismLastDate = ''; $dismDaysAgo = $null; $dismNextInDays = $null
 if (Test-Path -LiteralPath $dismMarker) {
     try {
         $raw = [string]([System.IO.File]::ReadAllText($dismMarker, [System.Text.Encoding]::UTF8)).Trim()
@@ -153,7 +140,20 @@ $dismReason = if ($freeGB -lt $dismThresholdGB) {
     "跳过（距上次 $dismDaysAgo 天，且可用 ≥ $dismThresholdGB GB）"
 }
 
-# 5. 只读生成系统侧预览目标清单
+# 5. 统计规则包数量 + 从 rules/system.json 加载系统侧目标
+$packCount = 0; $ruleCount = 0
+if (Test-Path -LiteralPath $rulesDir) {
+    foreach ($pf in (Get-ChildItem -LiteralPath $rulesDir -Filter '*.json' -File -ErrorAction SilentlyContinue)) {
+        try {
+            $pk = [System.IO.File]::ReadAllText($pf.FullName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            $packCount++
+            if ($pk.rules) { $ruleCount += @($pk.rules).Count }
+            if ($pk.dynamicRules) { $ruleCount += @($pk.dynamicRules).Count }
+            if ($pk.targets) { $ruleCount += @($pk.targets).Count }
+        } catch {}
+    }
+}
+
 function Get-DirGBSafe {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue)) { return @{ exists = $false; sizeGB = 0.0; note = '当前不存在' } }
@@ -173,38 +173,40 @@ function Get-DirGBSafe {
     }
 }
 
-$sysDefs = @(
-    @{ id = 'wu';          label = 'Windows 更新下载缓存'; path = 'C:\Windows\SoftwareDistribution\Download'; kind = '目录内容' },
-    @{ id = 'panther';     label = '系统升级日志 Panther'; path = 'C:\Windows\Panther'; kind = '目录内容' },
-    @{ id = 'logs';        label = 'Windows 系统日志 Logs'; path = 'C:\Windows\Logs'; kind = '目录内容' },
-    @{ id = 'wintemp';     label = '系统临时目录 Temp'; path = 'C:\Windows\Temp'; kind = '目录内容' },
-    @{ id = 'wer_archive'; label = '错误报告 WER 归档'; path = 'C:\ProgramData\Microsoft\Windows\WER\ReportArchive'; kind = '目录内容' },
-    @{ id = 'wer_queue';   label = '错误报告 WER 队列'; path = 'C:\ProgramData\Microsoft\Windows\WER\ReportQueue'; kind = '目录内容' },
-    @{ id = 'livekernel';  label = '内核实时转储'; path = 'C:\Windows\LiveKernelReports'; kind = '目录内容' },
-    @{ id = 'minidump';    label = '蓝屏小转储 Minidump'; path = 'C:\Windows\Minidump'; kind = '目录内容' },
-    @{ id = 'recycle';     label = '回收站（全部 SID）'; path = 'C:\$Recycle.Bin'; kind = '清空内容' },
-    @{ id = 'bt';          label = '升级残留 $WINDOWS.~BT'; path = 'C:\$WINDOWS.~BT'; kind = '整目录' },
-    @{ id = 'winre';       label = '升级残留 $WinREAgent'; path = 'C:\$WinREAgent'; kind = '整目录' },
-    @{ id = 'windows_old'; label = '升级残留 Windows.old'; path = 'C:\Windows.old'; kind = '整目录' }
-)
 $systemTargets = New-Object System.Collections.Generic.List[object]
-foreach ($sd in $sysDefs) {
-    $m = Get-DirGBSafe $sd.path
-    if (-not $m.exists -and $sd.path -match '\$WINDOWS|\$WinRE|Windows\.old') { continue }
-    $systemTargets.Add([pscustomobject]@{
-        id = [string]$sd.id; label = [string]$sd.label; path = [string]$sd.path; kind = [string]$sd.kind
-        exists = [bool]$m.exists; sizeGB = [double]$m.sizeGB; note = [string]$m.note
-    })
+$sysRulePath = Join-Path $rulesDir 'system.json'
+if (Test-Path -LiteralPath $sysRulePath) {
+    try {
+        $sysPack = [System.IO.File]::ReadAllText($sysRulePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($sd in @($sysPack.targets)) {
+            $id = [string]$sd.id
+            $risk = if ($sd.risk) { [string]$sd.risk } else { 'low' }
+            $baseNote = if ($sd.note) { [string]$sd.note } else { '' }
+            if ($id -eq 'do') {
+                $systemTargets.Add([pscustomobject]@{
+                    id = $id; label = [string]$sd.label; path = [string]$sd.path
+                    kind = [string]$sd.kind; risk = $risk; exists = $true; sizeGB = -1.0; note = $baseNote
+                })
+            } elseif ($id -eq 'dism') {
+                $systemTargets.Add([pscustomobject]@{
+                    id = $id; label = [string]$sd.label; path = [string]$sd.path
+                    kind = $(if ($willRunNext) { '本次会执行' } else { '本次跳过' })
+                    risk = $risk; exists = $willRunNext; sizeGB = -1.0
+                    note = "$dismReason；$baseNote"
+                })
+            } else {
+                $m = Get-DirGBSafe ([string]$sd.path)
+                if (-not $m.exists -and [bool]$sd.optionalIfMissing) { continue }
+                $finalNote = if ($baseNote) { $baseNote } else { [string]$m.note }
+                $systemTargets.Add([pscustomobject]@{
+                    id = $id; label = [string]$sd.label; path = [string]$sd.path
+                    kind = [string]$sd.kind; risk = $risk; exists = [bool]$m.exists
+                    sizeGB = [double]$m.sizeGB; note = $finalNote
+                })
+            }
+        }
+    } catch {}
 }
-$systemTargets.Add([pscustomobject]@{
-    id = 'do'; label = '传递优化缓存'; path = 'Delete-DeliveryOptimizationCache'; kind = '系统命令'
-    exists = $true; sizeGB = -1.0; note = '提权后调用系统命令清理'
-})
-$systemTargets.Add([pscustomobject]@{
-    id = 'dism'; label = 'DISM 组件库清理 (WinSxS)'; path = 'dism.exe /StartComponentCleanup /ResetBase'
-    kind = $(if ($willRunNext) { '本次会执行' } else { '本次跳过' })
-    exists = $willRunNext; sizeGB = -1.0; note = [string]$dismReason
-})
 
 # 6. 解析 logs/periodic-cleanup-log.txt
 $runs = New-Object System.Collections.Generic.List[object]
@@ -235,7 +237,7 @@ if (Test-Path -LiteralPath $periodicLogPath) {
     } catch {}
 }
 
-# 7. 趋势数据点（仅基于本机实际运行日志与当前实时空间，不预置历史数据）
+# 7. 趋势数据点
 $trend = New-Object System.Collections.Generic.List[object]
 foreach ($r in $runs) {
     $short = if ($r.endTime.Length -ge 16) { $r.endTime.Substring(5, 11) } else { $r.endTime }
@@ -250,8 +252,7 @@ $trend.Add([pscustomobject]@{
 })
 
 # 8. 读取 history/ 最近结构化快照
-$lastUserRun = $null
-$lastDryRun = $null
+$lastUserRun = $null; $lastDryRun = $null
 $urPath = Join-Path $historyDir 'last-user-run.json'
 $drPath = Join-Path $historyDir 'last-dryrun.json'
 if (Test-Path -LiteralPath $urPath) {
@@ -299,9 +300,13 @@ $payload = [ordered]@{
     rootDir        = $rootDir
     meta           = [ordered]@{
         name      = 'C2Cleaning'
-        version   = '1.2.0'
+        version   = '1.3.0'
         repoUrl   = 'https://github.com/Can-Guo/C2Cleaning'
         copyright = '© 2026 Can-Guo'
+    }
+    rulesSummary   = [ordered]@{
+        packs = $packCount
+        rules = $ruleCount
     }
     readme         = $readmeText
     disk           = [ordered]@{
@@ -330,6 +335,6 @@ $outPath = Join-Path $uiDir 'dashboard-data.js'
 [System.IO.File]::WriteAllText($outPath, $jsContent, [System.Text.UTF8Encoding]::new($false))
 
 if (-not $Quiet) {
-    Write-Host "已生成仪表盘数据：$outPath（C: 可用 $freeGB GB / $totalGB GB）" -ForegroundColor Green
+    Write-Host "已生成仪表盘数据：$outPath（C: 可用 $freeGB GB / $totalGB GB | 规则 $packCount 包 / $ruleCount 条）" -ForegroundColor Green
 }
 if ($ReturnJson) { return $json }

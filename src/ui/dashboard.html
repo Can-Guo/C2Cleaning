@@ -189,7 +189,14 @@ pre.log{background:#111113;color:#d1d1d6;padding:16px;border-radius:16px;font-fa
 .modal-h p{margin:4px 0 0;font-size:12.5px;color:var(--muted)}
 .modal-b{padding:16px 24px;overflow:auto;flex:1}
 .modal-f{padding:14px 24px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--card-alt)}
-.safe-note{background:var(--ok-soft);color:var(--ok-text);border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:14px}
+.safe-note{background:var(--ok-soft);color:var(--ok-text);border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:10px}
+.lock-note{background:var(--warn-soft);color:var(--warn-text);border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:12px;display:none}
+.lock-note.show{display:block}
+.risk-safe{background:var(--ok-soft);color:var(--ok-text)}
+.risk-low{background:var(--accent-soft);color:var(--accent-fg)}
+.risk-caution{background:var(--warn-soft);color:var(--warn-text)}
+.risk-high{background:var(--bad-soft);color:var(--bad)}
+.lock-chip{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;background:var(--warn-soft);color:var(--warn-text)}
 .m-sec{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 8px}
 .chk-col{width:46px;text-align:center !important}
 .m-chk{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;vertical-align:middle}
@@ -236,7 +243,7 @@ footer a:hover{text-decoration:underline}
     <div class="brand">
       <div class="brand-dot">C:</div>
       <span class="brand-title">C2Cleaning</span>
-      <span id="verTag" class="ver-tag">v1.2.0</span>
+      <span id="verTag" class="ver-tag">v1.3.0</span>
       <span id="modeTag" class="mode-tag static">静态快照</span>
     </div>
     <div class="top-tools">
@@ -367,11 +374,19 @@ footer a:hover{text-decoration:underline}
           <option value="system">仅系统侧</option>
           <option value="lastrun">上次清理记录</option>
         </select>
+        <select id="fRisk">
+          <option value="">全部风险</option>
+          <option value="safe">可自动重建</option>
+          <option value="low">低风险</option>
+          <option value="caution">注意</option>
+          <option value="high">高风险</option>
+        </select>
         <button id="fOnlyPos" class="btn xs" type="button" title="仅显示大于 0 的已知大小项">仅看 &gt;0</button>
       </div>
+      <div id="manLockNote" class="lock-note"></div>
       <div class="tscroll">
         <table>
-          <thead><tr><th>范围</th><th>分类</th><th>项目</th><th>路径</th><th>方式</th><th class="num">大小</th></tr></thead>
+          <thead><tr><th>范围</th><th>风险</th><th>项目</th><th>路径</th><th>方式</th><th class="num">大小</th></tr></thead>
           <tbody id="manBody"></tbody>
         </table>
       </div>
@@ -482,7 +497,7 @@ footer a:hover{text-decoration:underline}
         </div>
       </div>
       <div class="doc-meta">
-        <span class="badge accent" id="docVer">v1.2.0</span>
+        <span class="badge accent" id="docVer">v1.3.0</span>
         <a id="docRepoLink" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">github.com/Can-Guo/C2Cleaning ↗</a>
         <span style="color:var(--muted)">·</span>
         <span id="docCopy">© 2026 Can-Guo</span>
@@ -494,7 +509,7 @@ footer a:hover{text-decoration:underline}
 
   <footer>
     <div class="f-row">
-      <strong id="fVer">C2Cleaning v1.2.0</strong>
+      <strong id="fVer">C2Cleaning v1.3.0</strong>
       <span>·</span>
       <a id="fRepo" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">GitHub: Can-Guo/C2Cleaning ↗</a>
       <span>·</span>
@@ -519,6 +534,7 @@ footer a:hover{text-decoration:underline}
     </div>
     <div class="modal-b">
       <div class="safe-note">安全承诺：绝不触碰 <strong>个人文档、桌面、下载、聊天记录、书签密码、已装程序、C:\Windows\Installer</strong>。</div>
+      <div id="mLockNote" class="lock-note"></div>
       <div id="mContent"></div>
     </div>
     <div class="modal-f">
@@ -547,6 +563,8 @@ const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>(n==null||Number.isNaN(+n))?'—':(+n).toFixed(d);
 const fmtSz=gb=>{if(gb==null||+gb<0)return '提权后统计';const v=+gb;return v>=1?fmt(v,2)+' GB':Math.round(v*1024)+' MB';};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RISK_META={safe:{label:'可自动重建',cls:'risk-safe'},low:{label:'低风险',cls:'risk-low'},caution:{label:'注意',cls:'risk-caution'},high:{label:'高风险',cls:'risk-high'}};
+const riskBadge=r=>{const m=RISK_META[r]||RISK_META.low;return `<span class="badge ${m.cls}">${m.label}</span>`;};
 let DATA=window.__CLEANUP_DATA__||null,PENDING=null,ONLY_POS=false,AUTO_BOTTOM=true,README_RAW='',DOC_RAW_MODE=false;
 
 function toast(msg,ms=3000){const el=$('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),ms);}
@@ -598,7 +616,7 @@ function initModeUI(){
 function render(d){
   DATA=d;
   const meta=d.meta||{};
-  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v1.2.0';
+  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v1.3.0';
   const repoUrl=meta.repoUrl||'https://github.com/Can-Guo/C2Cleaning';
   const copyTxt=meta.copyright||'© 2026 Can-Guo';
   $('verTag').textContent=ver;$('docVer').textContent=ver;
@@ -711,20 +729,25 @@ function drawManifest(d){
   const L=d.categoryLabels||{},sel=$('fCat'),cv=sel.value;
   sel.innerHTML='<option value="">全部分类</option>'+Object.entries(L).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
   sel.value=cv;
-  const scope=$('fScope').value,q=$('fQuery').value.trim().toLowerCase();
+  const scope=$('fScope').value,q=$('fQuery').value.trim().toLowerCase(),rf=$('fRisk').value;
   let rows=[];
   if(scope==='lastrun'){
-    (d.lastUserRun?.items||[]).forEach(x=>rows.push({scope:'用户侧',cat:x.category,label:x.label,path:x.path,kind:x.kind||'目录内容',size:x.freedGB,note:`原 ${fmtSz(x.beforeGB)}`}));
+    (d.lastUserRun?.items||[]).forEach(x=>rows.push({scope:'用户侧',cat:x.category,risk:x.risk||'low',label:x.label,path:x.path,kind:x.kind||'目录内容',size:x.freedGB,note:x.lockedHint||`原 ${fmtSz(x.beforeGB)}`,locks:x.runningProcs||[]}));
     $('manMeta').textContent=d.lastUserRun?`上次清理 ${d.lastUserRun.timestamp} · 共 ${rows.length} 项`:'暂无记录';
   }else{
-    if(scope==='all'||scope==='user')(d.lastDryRun?.items||[]).forEach(x=>rows.push({scope:'用户侧',cat:x.category,label:x.label,path:x.path,kind:x.kind||'目录内容',size:x.beforeGB}));
-    if(scope==='all'||scope==='system')(d.systemTargets||[]).forEach(x=>rows.push({scope:'系统侧',cat:'system',label:x.label,path:x.path,kind:x.kind,size:x.sizeGB,note:x.note}));
-    $('manMeta').textContent=`用户侧 ${d.lastDryRun?fmtSz(d.lastDryRun.totalGB):'未扫描'}（${d.lastDryRun?.itemCount||0} 项）· 系统侧 ${(d.systemTargets||[]).length} 项`;
+    if(scope==='all'||scope==='user')(d.lastDryRun?.items||[]).forEach(x=>rows.push({scope:'用户侧',cat:x.category,risk:x.risk||'low',label:x.label,path:x.path,kind:x.kind||'目录内容',size:x.beforeGB,note:x.note||'',locks:x.runningProcs||[]}));
+    if(scope==='all'||scope==='system')(d.systemTargets||[]).forEach(x=>rows.push({scope:'系统侧',cat:'system',risk:x.risk||'low',label:x.label,path:x.path,kind:x.kind,size:x.sizeGB,note:x.note||'',locks:[]}));
+    const rs=d.rulesSummary?` · 规则 ${d.rulesSummary.packs} 包 / ${d.rulesSummary.rules} 条`:'';
+    $('manMeta').textContent=`用户侧 ${d.lastDryRun?fmtSz(d.lastDryRun.totalGB):'未扫描'}（${d.lastDryRun?.itemCount||0} 项）· 系统侧 ${(d.systemTargets||[]).length} 项${rs}`;
   }
-  const f=rows.filter(r=>(!cv||r.cat===cv)&&(!q||`${r.label} ${r.path}`.toLowerCase().includes(q))&&(!ONLY_POS||+r.size>0));
-  $('manBody').innerHTML=f.length?f.map(r=>`<tr><td><span class="badge ${r.scope==='用户侧'?'accent':'neutral'}">${r.scope}</span></td><td>${esc(L[r.cat]||(r.cat==='system'?'Windows':r.cat))}</td><td><strong>${esc(r.label)}</strong>${r.note?`<div style="font-size:11px;color:var(--muted)">${esc(r.note)}</div>`:''}</td><td class="mono">${esc(r.path)}</td><td><span class="badge neutral">${esc(r.kind)}</span></td><td class="num">${fmtSz(r.size)}</td></tr>`).join(''):`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:22px">暂无匹配项（点击「预览扫描」刷新最新列表）</td></tr>`;
+  const al=d.lastDryRun?.activeLocks||[];
+  const ln=$('manLockNote');
+  if(scope!=='lastrun'&&al.length){ln.classList.add('show');ln.innerHTML=`检测到可能占用缓存的运行中进程：<strong>${esc(al.join(' · '))}</strong>。建议先关闭后再清理，可释放更彻底。`;}
+  else{ln.classList.remove('show');}
+  const f=rows.filter(r=>(!cv||r.cat===cv)&&(!rf||r.risk===rf)&&(!q||`${r.label} ${r.path} ${r.note}`.toLowerCase().includes(q))&&(!ONLY_POS||+r.size>0));
+  $('manBody').innerHTML=f.length?f.map(r=>`<tr><td><span class="badge ${r.scope==='用户侧'?'accent':'neutral'}">${r.scope}</span></td><td>${riskBadge(r.risk)}</td><td><strong>${esc(r.label)}</strong>${r.locks?.length?`<span class="lock-chip">${esc(r.locks.join('/'))} 运行中</span>`:''}${r.note?`<div style="font-size:11px;color:var(--muted)">${esc(r.note)}</div>`:''}</td><td class="mono">${esc(r.path)}</td><td><span class="badge neutral">${esc(r.kind)}</span></td><td class="num">${fmtSz(r.size)}</td></tr>`).join(''):`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:22px">暂无匹配项（点击「预览扫描」刷新最新列表）</td></tr>`;
 }
-['fQuery','fCat','fScope'].forEach(id=>$(id).addEventListener(id==='fQuery'?'input':'change',()=>DATA&&drawManifest(DATA)));
+['fQuery','fCat','fScope','fRisk'].forEach(id=>$(id).addEventListener(id==='fQuery'?'input':'change',()=>DATA&&drawManifest(DATA)));
 $('fOnlyPos').onclick=()=>{ONLY_POS=!ONLY_POS;$('fOnlyPos').classList.toggle('on',ONLY_POS);if(DATA)drawManifest(DATA);};
 
 function drawHistory(runs){
@@ -797,13 +820,17 @@ function renderModal(action){
   $('mTitle').textContent=isFull?'确认执行完整清理（含 UAC 系统侧）':'确认执行用户侧清理（免 UAC）';
   $('mSub').textContent=`预览时间：${DATA?.lastDryRun?.timestamp||'尚未扫描'} · 取消勾选可跳过本次清理（不修改配置）`;
   const uItems=DATA?.lastDryRun?.items||[],sItems=isFull?(DATA?.systemTargets||[]):[],L=DATA?.categoryLabels||{};
+  const al=DATA?.lastDryRun?.activeLocks||[];
+  const mln=$('mLockNote');
+  if(al.length){mln.classList.add('show');mln.innerHTML=`检测到以下进程正在运行：<strong>${esc(al.join(' · '))}</strong>。若文件被占用，脚本会自动跳过并记录提示，关闭后重跑可继续释放。`;}
+  else{mln.classList.remove('show');}
   let h=`<div class="m-sec"><span>用户侧项目（${uItems.length} 项）</span><span id="mUCnt" style="font-weight:500"></span></div>`;
-  h+=uItems.length?`<div class="tscroll" style="max-height:220px"><table><thead><tr><th>分类</th><th>项目与路径</th><th>方式</th><th class="num">大小</th><th class="chk-col"><input id="chkAllU" type="checkbox" class="m-chk" checked title="全选/全不选用户侧"></th></tr></thead><tbody>${uItems.map((x,i)=>`<tr><td><span class="badge accent">${esc(L[x.category]||x.category)}</span></td><td><strong>${esc(x.label)}</strong><div class="mono">${esc(x.path)}</div></td><td>${esc(x.kind||'目录内容')}</td><td class="num">${fmtSz(x.beforeGB)}</td><td class="chk-col"><input type="checkbox" class="m-chk m-chk-u" data-path="${esc(x.path)}" data-gb="${+x.beforeGB||0}" checked aria-label="包含 ${esc(x.label)}"></td></tr>`).join('')}</tbody></table></div>`:`<div style="font-size:12.5px;color:var(--muted);padding:8px 0">当前无命中大于阈值的用户侧缓存。</div>`;
+  h+=uItems.length?`<div class="tscroll" style="max-height:220px"><table><thead><tr><th>风险</th><th>项目与路径</th><th>方式</th><th class="num">大小</th><th class="chk-col"><input id="chkAllU" type="checkbox" class="m-chk" checked title="全选/全不选用户侧"></th></tr></thead><tbody>${uItems.map(x=>`<tr><td>${riskBadge(x.risk||'low')}</td><td><strong>${esc(x.label)}</strong>${x.runningProcs?.length?`<span class="lock-chip">${esc(x.runningProcs.join('/'))}</span>`:''}<div class="mono">${esc(x.path)}</div></td><td>${esc(x.kind||'目录内容')}</td><td class="num">${fmtSz(x.beforeGB)}</td><td class="chk-col"><input type="checkbox" class="m-chk m-chk-u" data-path="${esc(x.path)}" data-gb="${+x.beforeGB||0}" checked aria-label="包含 ${esc(x.label)}"></td></tr>`).join('')}</tbody></table></div>`:`<div style="font-size:12.5px;color:var(--muted);padding:8px 0">当前无命中大于阈值的用户侧缓存。</div>`;
   if(isFull){
     h+=`<div class="m-sec"><span>系统侧项目（${sItems.length} 项，需 UAC 提权）</span><span id="mSCnt" style="font-weight:500"></span></div>`;
-    h+=`<div class="tscroll" style="max-height:220px"><table><thead><tr><th>项目与路径</th><th>动作/状态</th><th class="num">大小</th><th class="chk-col"><input id="chkAllS" type="checkbox" class="m-chk" checked title="全选/全不选系统侧"></th></tr></thead><tbody>${sItems.map(x=>{
+    h+=`<div class="tscroll" style="max-height:220px"><table><thead><tr><th>风险</th><th>项目与路径</th><th>动作/状态</th><th class="num">大小</th><th class="chk-col"><input id="chkAllS" type="checkbox" class="m-chk" checked title="全选/全不选系统侧"></th></tr></thead><tbody>${sItems.map(x=>{
       const skipped=x.kind==='本次跳过';
-      return `<tr class="${skipped?'excluded':''}"><td><strong>${esc(x.label)}</strong><div class="mono">${esc(x.path)}</div><div style="font-size:11px;color:var(--muted)">${esc(x.note||'')}</div></td><td><span class="badge ${skipped?'ok':'neutral'}">${esc(x.kind)}</span></td><td class="num">${fmtSz(x.sizeGB)}</td><td class="chk-col"><input type="checkbox" class="m-chk m-chk-s" data-id="${esc(x.id||'')}" data-gb="${+x.sizeGB>0?+x.sizeGB:0}" ${skipped?'disabled':'checked'} aria-label="包含 ${esc(x.label)}"></td></tr>`;
+      return `<tr class="${skipped?'excluded':''}"><td>${riskBadge(x.risk||'low')}</td><td><strong>${esc(x.label)}</strong><div class="mono">${esc(x.path)}</div><div style="font-size:11px;color:var(--muted)">${esc(x.note||'')}</div></td><td><span class="badge ${skipped?'ok':'neutral'}">${esc(x.kind)}</span></td><td class="num">${fmtSz(x.sizeGB)}</td><td class="chk-col"><input type="checkbox" class="m-chk m-chk-s" data-id="${esc(x.id||'')}" data-gb="${+x.sizeGB>0?+x.sizeGB:0}" ${skipped?'disabled':'checked'} aria-label="包含 ${esc(x.label)}"></td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
   $('mContent').innerHTML=h;$('confirmBg').classList.add('open');

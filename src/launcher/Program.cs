@@ -10,14 +10,14 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Can-Guo")]
 [assembly: AssemblyProduct("C2Cleaning")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Can-Guo")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace C2CleaningLauncher
 {
     internal static class Program
     {
-        private const string AppVersion = "1.2.0";
+        private const string AppVersion = "1.3.0";
         private const string ResourceName = "C2Cleaning.payload.zip";
 
         [STAThread]

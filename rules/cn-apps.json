@@ -1,0 +1,49 @@
+{
+  "pack": "cn-apps",
+  "title": "常见国产办公与剪辑软件缓存",
+  "description": "剪映、豆包、飞书、微信/企业微信、即梦的缓存/日志/旧安装包（绝不碰聊天记录与个人工程）",
+  "rules": [
+    { "id": "jianying-log",    "category": "jianying", "risk": "safe", "label": "剪映日志 Log",           "path": "%LOCALAPPDATA%\\JianyingPro\\User Data\\Log",                 "kind": "目录内容", "processes": ["JianyingPro"],            "note": "仅日志，不影响草稿工程" },
+    { "id": "jianying-cache",  "category": "jianying", "risk": "low",  "label": "剪映缓存 Cache",         "path": "%LOCALAPPDATA%\\JianyingPro\\User Data\\Cache",               "kind": "目录内容", "processes": ["JianyingPro"],            "note": "素材与渲染缓存，打开草稿会重建" },
+    { "id": "jianying-cef",    "category": "jianying", "risk": "safe", "label": "剪映内嵌浏览器 CEF",     "path": "%LOCALAPPDATA%\\JianyingPro\\User Data\\CEF",                 "kind": "目录内容", "processes": ["JianyingPro"],            "note": "内嵌 Chromium 缓存" },
+    { "id": "doubao-gecko",    "category": "doubao",   "risk": "low",  "label": "豆包 gecko_cache",       "path": "%LOCALAPPDATA%\\Doubao\\User Data\\gecko_cache",              "kind": "目录内容", "processes": ["Doubao"],                 "note": "离线资源包缓存，可自动重下" },
+    { "id": "doubao-sandbox",  "category": "doubao",   "risk": "low",  "label": "豆包 sandbox_runtime",   "path": "%LOCALAPPDATA%\\Doubao\\User Data\\sandbox_runtime",          "kind": "目录内容", "processes": ["Doubao"],                 "note": "运行沙箱缓存，可重建" },
+    { "id": "doubao-hotfix",   "category": "doubao",   "risk": "low",  "label": "豆包 hot_fix",           "path": "%LOCALAPPDATA%\\Doubao\\User Data\\hot_fix",                  "kind": "目录内容", "processes": ["Doubao"],                 "note": "热更新缓存" },
+    { "id": "doubao-envs",     "category": "doubao",   "risk": "low",  "label": "豆包 sandbox_envs_dir",  "path": "%LOCALAPPDATA%\\Doubao\\User Data\\Default\\sandbox_envs_dir", "kind": "目录内容", "processes": ["Doubao"],                 "note": "沙箱环境缓存" },
+    { "id": "lark-update",     "category": "lark",     "risk": "safe", "label": "飞书更新包 update",      "path": "%APPDATA%\\LarkShell\\update",                                "kind": "目录内容", "processes": ["Feishu","Lark"],          "note": "已下载更新包残留" },
+    { "id": "lark-sandbox",    "category": "lark",     "risk": "low",  "label": "飞书 sandbox_runtime",   "path": "%APPDATA%\\LarkShell\\sandbox_runtime",                       "kind": "目录内容", "processes": ["Feishu","Lark"],          "note": "运行沙箱缓存" },
+    { "id": "lark-sdk-log",    "category": "lark",     "risk": "safe", "label": "飞书 sdk_storage 日志",  "path": "%APPDATA%\\LarkShell\\sdk_storage\\log",                      "kind": "目录内容", "processes": ["Feishu","Lark"],          "note": "仅日志，不触碰消息数据" },
+    { "id": "xwechat-log",     "category": "wechat",   "risk": "safe", "label": "微信 xwechat 日志",      "path": "%APPDATA%\\Tencent\\xwechat\\log",                            "kind": "目录内容", "processes": ["WeChat","Weixin"],        "note": "仅日志，不触碰聊天记录" },
+    { "id": "wxwork-patch",    "category": "wechat",   "risk": "safe", "label": "企业微信补丁 patch",     "path": "%APPDATA%\\Tencent\\WXWork\\patch",                           "kind": "目录内容", "processes": ["WXWork"],                 "note": "升级补丁残留" },
+    { "id": "dreamina-upd",    "category": "dreamina", "risk": "safe", "label": "即梦更新包",             "path": "%APPDATA%\\dreamina-desktop\\updates\\packages",              "kind": "目录内容", "processes": ["dreamina-desktop"],       "note": "旧更新包" },
+    { "id": "dreamina-cache",  "category": "dreamina", "risk": "low",  "label": "即梦缓存",               "path": "%APPDATA%\\dreamina-desktop\\Cache",                          "kind": "目录内容", "processes": ["dreamina-desktop"],       "note": "应用缓存" }
+  ],
+  "dynamicRules": [
+    {
+      "id": "jianying-old-exe",
+      "category": "jianying",
+      "risk": "safe",
+      "type": "filesGlob",
+      "root": "%LOCALAPPDATA%\\JianyingPro\\User Data\\Download",
+      "filter": "update_*.exe",
+      "labelPrefix": "剪映旧安装包 ",
+      "processes": ["JianyingPro"],
+      "note": "仅匹配升级安装包 update_*.exe，保留其它下载素材"
+    },
+    {
+      "id": "lark-aha-profiles",
+      "category": "lark",
+      "risk": "low",
+      "type": "profileSubdirs",
+      "root": "%APPDATA%\\LarkShell\\aha\\users",
+      "subdirs": [
+        { "rel": "profile_explorer\\Service Worker", "label": "飞书 SW",          "risk": "low",  "note": "内嵌浏览器 Service Worker 缓存" },
+        { "rel": "profile_explorer\\Cache",          "label": "飞书 Cache",       "risk": "safe", "note": "内嵌浏览器缓存" },
+        { "rel": "profile_explorer\\Code Cache",     "label": "飞书 Code Cache",  "risk": "safe", "note": "内嵌浏览器脚本缓存" },
+        { "rel": "doubao\\sandbox_envs_dir",         "label": "飞书内嵌豆包沙箱", "risk": "low",  "note": "可重新下载的运行沙箱" }
+      ],
+      "processes": ["Feishu","Lark"],
+      "note": "逐个子目录精确清理，绝不删除整个 profile"
+    }
+  ]
+}
