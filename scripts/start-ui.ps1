@@ -212,6 +212,74 @@ try {
                 Send-Json -Stream $stream -Json ("{`"ok`":true,`"message`":`"配置已保存`",`"status`":$status}")
                 continue
             }
+            if ($method -eq 'POST' -and $path -eq '/api/custom-rule') {
+                if ($req.Headers['x-cleanup-token'] -ne $token) {
+                    Send-Json -Stream $stream -Json '{"ok":false,"message":"令牌无效，请重新从启动器打开控制台。"}' -StatusCode 403; continue
+                }
+                $obj = $req.Body | ConvertFrom-Json
+                $act = [string]$obj.action
+                $rulesDirPath = Join-Path $rootDir 'rules'
+                if (-not (Test-Path -LiteralPath $rulesDirPath)) { New-Item -ItemType Directory -Path $rulesDirPath -Force | Out-Null }
+                $customPath = Join-Path $rulesDirPath 'custom.json'
+                $rulesList = New-Object System.Collections.Generic.List[object]
+                if (Test-Path -LiteralPath $customPath) {
+                    try {
+                        $existing = [System.IO.File]::ReadAllText($customPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                        foreach ($er in @($existing.rules)) { if ($er -and $er.id -and $er.path) { $rulesList.Add($er) } }
+                    } catch {}
+                }
+                $msg = ''; $ok = $true
+                if ($act -eq 'add') {
+                    $lbl = ([string]$obj.label).Trim()
+                    $rawP = ([string]$obj.path).Trim().Trim('"')
+                    $risk = ([string]$obj.risk).Trim()
+                    if ($risk -notin @('safe','low','caution')) { $risk = 'low' }
+                    $note = ([string]$obj.note).Trim()
+                    if ([string]::IsNullOrWhiteSpace($lbl) -or [string]::IsNullOrWhiteSpace($rawP)) {
+                        Send-Json -Stream $stream -Json '{"ok":false,"message":"请填写显示名称和目录路径"}' -StatusCode 400; continue
+                    }
+                    $expP = [System.Environment]::ExpandEnvironmentVariables($rawP).TrimEnd('\')
+                    if ($expP -notmatch '^[Cc]:\\.+') {
+                        Send-Json -Stream $stream -Json '{"ok":false,"message":"路径须位于 C 盘（支持 C:\\... 或 %LOCALAPPDATA%\\...）"}' -StatusCode 400; continue
+                    }
+                    $blockedRoots = @('C:\','C:\Windows','C:\Windows\System32','C:\Program Files','C:\Program Files (x86)','C:\Users',$env:USERPROFILE.TrimEnd('\'))
+                    if ($blockedRoots -contains $expP -or $expP.Length -lt 6) {
+                        Send-Json -Stream $stream -Json '{"ok":false,"message":"为保护系统安全，禁止添加系统根目录或用户主目录"}' -StatusCode 400; continue
+                    }
+                    $dup = $rulesList | Where-Object { ([System.Environment]::ExpandEnvironmentVariables([string]$_.path)).TrimEnd('\') -ieq $expP } | Select-Object -First 1
+                    if ($dup) {
+                        Send-Json -Stream $stream -Json '{"ok":false,"message":"该目录已在自定义列表中"}' -StatusCode 400; continue
+                    }
+                    $newId = 'custom-' + ([guid]::NewGuid().ToString('N').Substring(0, 8))
+                    $rulesList.Add([pscustomobject]@{
+                        id = $newId; category = 'custom'; risk = $risk; label = $lbl
+                        path = $rawP; kind = '目录内容'; processes = @()
+                        note = $(if ($note) { $note } else { '用户自定义目录（仅清内容，保留目录）' })
+                    })
+                    $msg = "已添加自定义目录：$lbl"
+                } elseif ($act -eq 'remove') {
+                    $rid = ([string]$obj.id).Trim()
+                    $kept = @($rulesList | Where-Object { [string]$_.id -ne $rid })
+                    if ($kept.Count -eq $rulesList.Count) {
+                        Send-Json -Stream $stream -Json '{"ok":false,"message":"未找到对应的自定义规则"}' -StatusCode 404; continue
+                    }
+                    $rulesList.Clear()
+                    foreach ($kr in $kept) { $rulesList.Add($kr) }
+                    $msg = '已移除自定义目录'
+                } else {
+                    Send-Json -Stream $stream -Json '{"ok":false,"message":"未知操作"}' -StatusCode 400; continue
+                }
+                $packOut = [ordered]@{
+                    pack        = 'custom'
+                    description = '用户自定义清理目录（由可视化控制台维护）'
+                    rules       = $rulesList.ToArray()
+                }
+                [System.IO.File]::WriteAllText($customPath, ($packOut | ConvertTo-Json -Depth 6), [System.Text.UTF8Encoding]::new($false))
+                $status = Build-StatusJson
+                $resObj = [ordered]@{ ok = $ok; message = $msg; status = ($status | ConvertFrom-Json) }
+                Send-Json -Stream $stream -Json ($resObj | ConvertTo-Json -Depth 8 -Compress)
+                continue
+            }
             if ($method -eq 'POST' -and $path -eq '/api/action') {
                 if ($req.Headers['x-cleanup-token'] -ne $token) {
                     Send-Json -Stream $stream -Json '{"ok":false,"message":"令牌无效，请重新从启动器打开控制台。"}' -StatusCode 403; continue

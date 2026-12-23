@@ -266,8 +266,134 @@ $categoryLabels = [ordered]@{
     temp = '临时与转储'; pkg = '包管理器缓存'; edge = 'Edge 缓存'; chrome = 'Chrome 缓存'
     jianying = '剪映日志/缓存'; doubao = '豆包运行时'; lark = '飞书缓存/沙箱'; wechat = '微信/企微'
     dreamina = '即梦更新/缓存'; editors = '编辑器缓存'; updaters = '应用更新器'; packages = 'UWP 缓存'
-    recycle = '回收站'; other = '其他日志/包'
+    recycle = '回收站'; custom = '自定义目录'; other = '其他日志/包'
 }
+
+# 8.1 按本机 C 盘实际存在路径动态探测分类状态（纯 Test-Path，毫秒级）
+function Expand-RulePath {
+    param([string]$RawPath)
+    if ([string]::IsNullOrWhiteSpace($RawPath)) { return '' }
+    return [System.Environment]::ExpandEnvironmentVariables($RawPath)
+}
+
+$catSizeMap = @{}; $catItemMap = @{}
+if ($lastDryRun -and $lastDryRun.items) {
+    foreach ($it in @($lastDryRun.items)) {
+        $ck = if ($it.category) { [string]$it.category } else { 'other' }
+        $catSizeMap[$ck] = [double]($catSizeMap[$ck]) + [double]$it.beforeGB
+        $catItemMap[$ck] = [int]($catItemMap[$ck]) + 1
+    }
+}
+
+$catDetectMap = @{}
+$catPathsMap = [ordered]@{}
+foreach ($ck in $categoryLabels.Keys) {
+    $catDetectMap[$ck] = [ordered]@{ detected = $false; matchedRules = 0; sizeGB = 0.0; itemCount = 0 }
+    $catPathsMap[$ck] = New-Object System.Collections.Generic.List[object]
+}
+$catDetectMap['recycle'].detected = $true
+$catDetectMap['recycle'].matchedRules = 1
+$catPathsMap['recycle'].Add([pscustomobject]@{ label = '回收站（C:）'; path = 'C:\$Recycle.Bin'; exists = $true; risk = 'low' })
+
+$customRules = New-Object System.Collections.Generic.List[object]
+if (Test-Path -LiteralPath $rulesDir) {
+    $uPacks = Get-ChildItem -LiteralPath $rulesDir -Filter '*.json' -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -ne 'system.json' } | Sort-Object Name
+    foreach ($pf in $uPacks) {
+        try {
+            $pk = [System.IO.File]::ReadAllText($pf.FullName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            foreach ($r in @($pk.rules)) {
+                if (-not $r -or -not $r.path) { continue }
+                $ck = if ($r.category) { [string]$r.category } else { 'other' }
+                if (-not $catDetectMap.Contains($ck)) {
+                    $catDetectMap[$ck] = [ordered]@{ detected = $false; matchedRules = 0; sizeGB = 0.0; itemCount = 0 }
+                    $catPathsMap[$ck] = New-Object System.Collections.Generic.List[object]
+                }
+                $exp = Expand-RulePath ([string]$r.path)
+                $exists = [bool]($exp -and (Test-Path -LiteralPath $exp -ErrorAction SilentlyContinue))
+                $rRisk = if ($r.risk) { [string]$r.risk } else { 'low' }
+                if ($pf.Name -eq 'custom.json') {
+                    $customRules.Add([pscustomobject]@{
+                        id = [string]$r.id; label = [string]$r.label; path = [string]$r.path
+                        expandedPath = $exp; risk = $rRisk
+                        note = $(if ($r.note) { [string]$r.note } else { '' })
+                        exists = $exists
+                    })
+                }
+                if ($exp) {
+                    $catPathsMap[$ck].Add([pscustomobject]@{ label = [string]$r.label; path = $exp; exists = $exists; risk = $rRisk })
+                }
+                if ($exists) {
+                    $catDetectMap[$ck].detected = $true
+                    $catDetectMap[$ck].matchedRules++
+                }
+            }
+            foreach ($dr in @($pk.dynamicRules)) {
+                if (-not $dr -or -not $dr.root) { continue }
+                $ck = if ($dr.category) { [string]$dr.category } else { 'other' }
+                if (-not $catDetectMap.Contains($ck)) {
+                    $catDetectMap[$ck] = [ordered]@{ detected = $false; matchedRules = 0; sizeGB = 0.0; itemCount = 0 }
+                    $catPathsMap[$ck] = New-Object System.Collections.Generic.List[object]
+                }
+                $expRoot = Expand-RulePath ([string]$dr.root)
+                $drRisk = if ($dr.risk) { [string]$dr.risk } else { 'low' }
+                $drLabel = if ($dr.labelPrefix) { [string]$dr.labelPrefix } else { [string]$dr.id }
+                if (-not $expRoot -or -not (Test-Path -LiteralPath $expRoot -ErrorAction SilentlyContinue)) { continue }
+                $hit = $false
+                switch ([string]$dr.type) {
+                    'childDirsMatch' {
+                        $rx = [string]$dr.regex
+                        $ms = @(Get-ChildItem -LiteralPath $expRoot -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $rx })
+                        if ($ms.Count -gt 0) {
+                            $hit = $true
+                            foreach ($m in $ms) {
+                                $catPathsMap[$ck].Add([pscustomobject]@{ label = "$drLabel$($m.Name)"; path = $m.FullName; exists = $true; risk = $drRisk })
+                            }
+                        }
+                    }
+                    'packagesSubdirs' {
+                        $hit = $true
+                        $subs = (@($dr.subdirs) -join ' | ')
+                        $catPathsMap[$ck].Add([pscustomobject]@{ label = "$drLabel* ($subs)"; path = (Join-Path $expRoot "*\\{$subs}"); exists = $true; risk = $drRisk })
+                    }
+                    'profileSubdirs' {
+                        foreach ($u in (Get-ChildItem -LiteralPath $expRoot -Directory -Force -ErrorAction SilentlyContinue)) {
+                            foreach ($sub in @($dr.subdirs)) {
+                                $sp = if ($sub.rel) { Join-Path $u.FullName ([string]$sub.rel) } else { '' }
+                                if ($sp -and (Test-Path -LiteralPath $sp -ErrorAction SilentlyContinue)) {
+                                    $hit = $true
+                                    $sRisk = if ($sub.risk) { [string]$sub.risk } else { $drRisk }
+                                    $sLbl = if ($sub.label) { "$($sub.label) ($($u.Name))" } else { "$drLabel ($($u.Name))" }
+                                    $catPathsMap[$ck].Add([pscustomobject]@{ label = $sLbl; path = $sp; exists = $true; risk = $sRisk })
+                                }
+                            }
+                        }
+                    }
+                    'filesGlob' {
+                        $flt = [string]$dr.filter
+                        $fs = @(Get-ChildItem -LiteralPath $expRoot -Filter $flt -File -ErrorAction SilentlyContinue)
+                        if ($fs.Count -gt 0) { $hit = $true }
+                        $catPathsMap[$ck].Add([pscustomobject]@{ label = "$drLabel$flt ($($fs.Count) 文件)"; path = (Join-Path $expRoot $flt); exists = ($fs.Count -gt 0); risk = $drRisk })
+                    }
+                }
+                if ($hit) {
+                    $catDetectMap[$ck].detected = $true
+                    $catDetectMap[$ck].matchedRules++
+                }
+            }
+        } catch {}
+    }
+}
+$catPathsOut = [ordered]@{}
+foreach ($ck in @($catPathsMap.Keys)) { $catPathsOut[$ck] = $catPathsMap[$ck].ToArray() }
+foreach ($ck in @($catDetectMap.Keys)) {
+    if ($catSizeMap.ContainsKey($ck)) {
+        $catDetectMap[$ck].sizeGB = [math]::Round([double]$catSizeMap[$ck], 3)
+        $catDetectMap[$ck].itemCount = [int]$catItemMap[$ck]
+        if ([double]$catSizeMap[$ck] -gt 0) { $catDetectMap[$ck].detected = $true }
+    }
+}
+if ($customRules.Count -gt 0) { $catDetectMap['custom'].detected = $true }
 
 function Read-TailLines {
     param([string]$File, [int]$Count = 60)
@@ -362,6 +488,17 @@ if (Test-Path -LiteralPath $readmePath) {
     try { $readmeText = [System.IO.File]::ReadAllText($readmePath, [System.Text.Encoding]::UTF8) } catch {}
 }
 
+$changelog = @()
+$clPath = Join-Path $rootDir 'CHANGELOG.json'
+if (Test-Path -LiteralPath $clPath) {
+    try {
+        $rawCl = [System.IO.File]::ReadAllText($clPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $clList = New-Object System.Collections.Generic.List[object]
+        foreach ($ce in $rawCl) { if ($ce -and $ce.version) { $clList.Add($ce) } }
+        $changelog = $clList.ToArray()
+    } catch {}
+}
+
 $payload = [ordered]@{
     generatedAt       = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
     host              = $env:COMPUTERNAME
@@ -369,7 +506,7 @@ $payload = [ordered]@{
     rootDir           = $rootDir
     meta              = [ordered]@{
         name      = 'C2Cleaning'
-        version   = '2.1.0'
+        version   = '2.2.0'
         repoUrl   = 'https://github.com/Can-Guo/C2Cleaning'
         copyright = '© 2026 Can-Guo'
         license   = 'MIT'
@@ -382,6 +519,7 @@ $payload = [ordered]@{
     radar             = $radar
     quarantineBatches = $qBatches.ToArray()
     migration         = $migration
+    changelog         = $changelog
     readme         = $readmeText
     disk           = [ordered]@{
         drive = 'C:'; totalGB = $totalGB; usedGB = $usedGB; freeGB = $freeGB
@@ -395,6 +533,9 @@ $payload = [ordered]@{
     }
     config         = $cfg
     categoryLabels = $categoryLabels
+    categoryStatus = $catDetectMap
+    categoryPaths  = $catPathsOut
+    customRules    = $customRules.ToArray()
     runs           = $runs.ToArray()
     trend          = $trend.ToArray()
     lastUserRun    = $lastUserRun
