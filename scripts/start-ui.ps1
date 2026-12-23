@@ -207,6 +207,26 @@ try {
                 if (-not $parsed -or -not $parsed.thresholds -or -not $parsed.categories) {
                     Send-Json -Stream $stream -Json '{"ok":false,"message":"配置格式不合法"}' -StatusCode 400; continue
                 }
+                if ($parsed.quarantine -and -not [string]::IsNullOrWhiteSpace([string]$parsed.quarantine.rootDir)) {
+                    $qRaw = ([string]$parsed.quarantine.rootDir).Trim().Trim('"')
+                    if ($qRaw -notmatch '^([A-Za-z]):\\') {
+                        Send-Json -Stream $stream -Json '{"ok":false,"message":"软隔离路径格式不合法，请输入完整路径（如 D:\\C2Cleaning_Quarantine）或留空自动选择"}' -StatusCode 400; continue
+                    }
+                    $qDrv = $matches[1].ToUpperInvariant()
+                    if ($qDrv -eq 'C') {
+                        Send-Json -Stream $stream -Json '{"ok":false,"message":"软隔离路径不能设置在 C 盘，请选择 D:/E: 等其他固定磁盘"}' -StatusCode 400; continue
+                    }
+                    $qDrvRoot = $qDrv + ':\'
+                    $isFixed = $false
+                    try {
+                        $di = [System.IO.DriveInfo]::new($qDrvRoot)
+                        $isFixed = ($di.IsReady -and $di.DriveType -eq 'Fixed')
+                    } catch {}
+                    if (-not $isFixed) {
+                        Send-Json -Stream $stream -Json ("{`"ok`":false,`"message`":`"目标盘符 $qDrv`: 不存在或不是就绪的固定磁盘`"}") -StatusCode 400; continue
+                    }
+                    $parsed.quarantine.rootDir = $qRaw
+                }
                 [System.IO.File]::WriteAllText($configPath, ($parsed | ConvertTo-Json -Depth 6), [System.Text.UTF8Encoding]::new($false))
                 $status = Build-StatusJson
                 Send-Json -Stream $stream -Json ("{`"ok`":true,`"message`":`"配置已保存`",`"status`":$status}")

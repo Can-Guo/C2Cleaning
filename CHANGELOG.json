@@ -1,8 +1,29 @@
 [
   {
-    "version": "v2.2.0",
+    "version": "v2.2.1",
     "date": "2026-12-24",
     "tag": "latest",
+    "title": {
+      "zh": "支持自定义软隔离目录（限定非 C 盘）",
+      "en": "Custom Non-C: Soft Quarantine Folder"
+    },
+    "items": {
+      "zh": [
+        "「周期与配置」新增自定义软隔离目录输入框，留空则自动选择可用空间最大的非 C 盘",
+        "自动扫描本机所有就绪的非 C 盘固定磁盘并提供一键盘符快捷填充按钮（按可用空间降序）",
+        "前端 + 本地 API（POST /api/config）+ 清理内核三重校验，严禁将软隔离目录设为 C 盘"
+      ],
+      "en": [
+        "Added custom soft quarantine folder input in Schedule & Config (blank auto-selects largest non-C: drive)",
+        "Auto-lists ready non-C: fixed drives as quick-pick pills sorted by free space",
+        "Added client, API (POST /api/config), and core-script guards strictly blocking C: drive paths"
+      ]
+    }
+  },
+  {
+    "version": "v2.2.0",
+    "date": "2026-12-24",
+    "tag": "",
     "title": {
       "zh": "Liquid Glass 主题重设计、动态分类与自定义目录、版本历史页",
       "en": "Liquid Glass Theme, Dynamic Categories, Custom Folders & Changelog Tab"

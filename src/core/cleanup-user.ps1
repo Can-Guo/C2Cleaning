@@ -49,7 +49,18 @@ if ($cfg -and $cfg.quarantine) {
     if ($cfg.quarantine.rootDir) { $qRootCustom = [string]$cfg.quarantine.rootDir }
 }
 $qBatchId = (Get-Date -Format 'yyyyMMdd-HHmmss')
-$qRootDir = if (-not [string]::IsNullOrWhiteSpace($qRootCustom)) { $qRootCustom } else {
+$qRootValid = $false
+if (-not [string]::IsNullOrWhiteSpace($qRootCustom)) {
+    $qTrim = $qRootCustom.Trim().Trim('"')
+    if ($qTrim -match '^([A-Za-z]):\\' -and ($matches[1].ToUpperInvariant() -ne 'C')) {
+        $drvLetter = $matches[1].ToUpperInvariant() + ':\'
+        if (Test-Path -LiteralPath $drvLetter -ErrorAction SilentlyContinue) {
+            $qRootCustom = $qTrim
+            $qRootValid = $true
+        }
+    }
+}
+$qRootDir = if ($qRootValid) { $qRootCustom } else {
     $altDrive = $null
     try {
         $altDrive = [System.IO.DriveInfo]::GetDrives() |

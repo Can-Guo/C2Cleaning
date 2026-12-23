@@ -450,7 +450,7 @@ footer a:hover{text-decoration:underline}
     <div class="brand">
       <div class="brand-dot">C:</div>
       <span class="brand-title">C2Cleaning</span>
-      <span id="verTag" class="ver-tag">v2.2.0</span>
+      <span id="verTag" class="ver-tag">v2.2.1</span>
       <span id="modeTag" class="mode-tag static">静态快照</span>
     </div>
     <div class="top-tools">
@@ -738,6 +738,11 @@ footer a:hover{text-decoration:underline}
         <div class="field"><label>软隔离保留 (天)</label><input type="number" id="cQDays" min="1" max="90"></div>
         <div class="field"><label>默认软隔离清理</label><select id="cQEnabled"><option value="false">关闭（直接删除）</option><option value="true">开启（移入隔离区）</option></select></div>
       </div>
+      <div class="field" style="margin-top:10px">
+        <label id="cQRootLbl">软隔离目录（仅限非 C 盘，留空自动选择最大可用非 C 盘）</label>
+        <input type="text" id="cQRoot" placeholder="留空自动选择（例如：E:\C2Cleaning_Quarantine）" style="font-family:var(--mono);font-size:12px">
+        <div id="qDrivePicks" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"></div>
+      </div>
 
       <div class="sec-bar">
         <span class="sec-title" id="catSecTitle">用户侧清理分类（按本机状态动态显示）</span>
@@ -809,7 +814,7 @@ footer a:hover{text-decoration:underline}
         </div>
       </div>
       <div class="doc-meta">
-        <span class="badge accent" id="docVer">v2.2.0</span>
+        <span class="badge accent" id="docVer">v2.2.1</span>
         <a id="docRepoLink" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">github.com/Can-Guo/C2Cleaning ↗</a>
         <span style="color:var(--muted)">·</span>
         <span class="badge neutral">MIT License</span>
@@ -825,7 +830,7 @@ footer a:hover{text-decoration:underline}
     <div class="card">
       <div class="card-head">
         <h2 id="clTitle">版本历史</h2>
-        <span class="badge accent" id="clBadge">共 7 个版本</span>
+        <span class="badge accent" id="clBadge">共 8 个版本</span>
       </div>
       <div class="cl-timeline" id="clTimeline"></div>
     </div>
@@ -833,7 +838,7 @@ footer a:hover{text-decoration:underline}
 
   <footer>
     <div class="f-row">
-      <strong id="fVer">C2Cleaning v2.2.0</strong>
+      <strong id="fVer">C2Cleaning v2.2.1</strong>
       <span>·</span>
       <a id="fRepo" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">GitHub: Can-Guo/C2Cleaning ↗</a>
       <span>·</span>
@@ -932,6 +937,7 @@ const I18N={
     catSecTitle:'用户侧清理分类（按本机状态动态显示）',catDetected:'已检测到',catMissing:'未检测到',
     catUndet:'未在本机检测到的分类',customSecTitle:'自定义清理目录（rules/custom.json）',
     catPathsShow:'已开启分类的本地路径',catPathsEmpty:'当前没有开启任何分类，或所选分类暂无路径。',catPathsOpen:'定位',
+    qRootLbl:'软隔离目录（仅限非 C 盘，留空自动选择最大可用非 C 盘）',qRootAuto:'自动选择（最大非 C 盘）',qRootNoC:'软隔离路径不能设置在 C 盘',
     customHint:'仅清空目录内容，保留目录本身 · 禁止系统根目录',customEmpty:'尚未添加自定义目录，可在下方直接添加。',
     cfLabel:'显示名称',cfPath:'目录路径（C 盘或环境变量）',cfRisk:'风险等级',cfAdd:'添加目录',cfRemove:'移除',
     autoBottom:'自动滚到底部',copyLog:'复制日志',
@@ -960,6 +966,7 @@ const I18N={
     catSecTitle:'User Cleanup Categories (Detected on this PC)',catDetected:'Detected',catMissing:'Not found',
     catUndet:'Not detected on this PC',customSecTitle:'Custom Cleanup Directories (rules/custom.json)',
     catPathsShow:'Local paths for enabled categories',catPathsEmpty:'No enabled categories or no paths matched.',catPathsOpen:'Open',
+    qRootLbl:'Quarantine Folder (non-C: drives only, blank = auto)',qRootAuto:'Auto (largest non-C: drive)',qRootNoC:'Quarantine folder cannot be on C: drive',
     customHint:'Contents only, keeps folder · Blocks system roots',customEmpty:'No custom directories yet. Add one below.',
     cfLabel:'Display Name',cfPath:'Folder Path (C: or %ENV%)',cfRisk:'Risk',cfAdd:'Add Folder',cfRemove:'Remove',
     autoBottom:'Auto Scroll',copyLog:'Copy Log',
@@ -1019,6 +1026,7 @@ function applyLang(l){
   if($('cfPathLbl'))$('cfPathLbl').textContent=T('cfPath');
   if($('cfRiskLbl'))$('cfRiskLbl').textContent=T('cfRisk');
   if($('btnCustomAdd'))$('btnCustomAdd').textContent=T('cfAdd');
+  if($('cQRootLbl'))$('cQRootLbl').textContent=T('qRootLbl');
   $('mCancel').textContent=T('mCancel');$('mRescan').textContent=T('mRescan');$('mGo').textContent=T('mGo');
   const mq=document.querySelector('#confirmBg .quick-sw span');if(mq)mq.textContent=T('mQuar');
   $('fDocsLink').textContent=T('fDocs');
@@ -1073,7 +1081,7 @@ function initModeUI(){
 function render(d){
   DATA=d;
   const meta=d.meta||{};
-  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v2.2.0';
+  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v2.2.1';
   const repoUrl=meta.repoUrl||'https://github.com/Can-Guo/C2Cleaning';
   const copyTxt=meta.copyright||'© 2026 Can-Guo';
   $('verTag').textContent=ver;$('docVer').textContent=ver;
@@ -1326,6 +1334,15 @@ function drawConfig(d){
   $('cDismGB').value=th.dismThresholdGB??20;$('cDismDays').value=th.dismEveryDays??90;
   $('cMinMB').value=th.minCleanSizeMB??5;$('cLogKB').value=th.logMaxKB??300;
   $('cQDays').value=c.quarantine?.retentionDays??7;$('cQEnabled').value=c.quarantine?.enabled?'true':'false';
+  if($('cQRoot'))$('cQRoot').value=c.quarantine?.rootDir||'';
+  const qPicks=$('qDrivePicks');
+  if(qPicks){
+    const drvs=Array.isArray(d.nonCDrives)?d.nonCDrives:[];
+    const btns=[`<button type="button" class="btn xs" data-qpick="">${esc(T('qRootAuto'))}</button>`];
+    drvs.forEach(dv=>btns.push(`<button type="button" class="btn xs" data-qpick="${esc(dv.suggestedPath)}">${esc(dv.drive)} (${dv.freeGB} GB)</button>`));
+    qPicks.innerHTML=btns.join('');
+    qPicks.querySelectorAll('button[data-qpick]').forEach(b=>b.onclick=()=>{if($('cQRoot'))$('cQRoot').value=b.dataset.qpick;});
+  }
   $('cProtect').value=(c.protectPaths||[]).join('\n');
   const entries=Object.entries(L);
   const detected=[],undetected=[];
@@ -1438,7 +1455,7 @@ function collectConfig(){
     version:1,
     task:{path:DATA?.config?.task?.path||'\\C-Cleanup\\',name:DATA?.config?.task?.name||'C盘定期清理',enabled:$('tEnabled').value==='true',frequency:$('tFreq').value,dayOfWeek:$('tDay').value,time:$('tTime').value||'20:00'},
     theme:{accent:document.documentElement.getAttribute('data-accent')||'blue',mode:document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'},
-    quarantine:{enabled:$('cQEnabled').value==='true',rootDir:DATA?.config?.quarantine?.rootDir||'',retentionDays:Math.max(1,+$('cQDays').value||7)},
+    quarantine:{enabled:$('cQEnabled').value==='true',rootDir:($('cQRoot')?.value||'').trim(),retentionDays:Math.max(1,+$('cQDays').value||7)},
     thresholds:{warnFreeGB:+$('cWarn').value||12,cautionFreeGB:+$('cCaution').value||20,dismThresholdGB:+$('cDismGB').value||20,dismEveryDays:+$('cDismDays').value||90,minCleanSizeMB:Math.max(0,+$('cMinMB').value||0),logMaxKB:Math.max(50,+$('cLogKB').value||300)},
     categories,protectPaths:$('cProtect').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
   };
@@ -1528,9 +1545,11 @@ $('mGo').onclick=async()=>{
 };
 
 async function saveConfig(){
+  const cfg=collectConfig();
+  if(cfg.quarantine.rootDir&&/^[Cc]:\\/.test(cfg.quarantine.rootDir)){toast(T('qRootNoC'),4500);return false;}
   setBusy(true,'正在保存配置…');
   try{
-    const r=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collectConfig())});
+    const r=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
     render(r.status);$('saveMsg').textContent='已保存 · '+new Date().toLocaleTimeString();toast('配置已保存');return true;
   }catch(e){toast('保存失败：'+e.message);return false;}finally{setBusy(false);}
 }

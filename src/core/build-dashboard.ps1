@@ -467,6 +467,19 @@ if (Test-Path -LiteralPath $radarPath) {
 }
 
 # 8.7 读取隔离区批次列表 & 治本迁移体检结果
+$nonCDrives = New-Object System.Collections.Generic.List[object]
+try {
+    foreach ($dv in ([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' -and $_.Name -notmatch '^C:' } | Sort-Object -Property AvailableFreeSpace -Descending)) {
+        $dl = $dv.Name.TrimEnd('\')
+        $nonCDrives.Add([pscustomobject]@{
+            drive         = $dl
+            freeGB        = [math]::Round($dv.AvailableFreeSpace / 1GB, 1)
+            totalGB       = [math]::Round($dv.TotalSize / 1GB, 1)
+            suggestedPath = (Join-Path $dl 'C2Cleaning_Quarantine')
+        })
+    }
+} catch {}
+
 $qBatches = New-Object System.Collections.Generic.List[object]
 $qIndexPath = Join-Path $historyDir 'quarantine-index.json'
 if (Test-Path -LiteralPath $qIndexPath) {
@@ -506,7 +519,7 @@ $payload = [ordered]@{
     rootDir           = $rootDir
     meta              = [ordered]@{
         name      = 'C2Cleaning'
-        version   = '2.2.0'
+        version   = '2.2.1'
         repoUrl   = 'https://github.com/Can-Guo/C2Cleaning'
         copyright = '© 2026 Can-Guo'
         license   = 'MIT'
@@ -518,6 +531,7 @@ $payload = [ordered]@{
     growthDiff        = $growthDiff
     radar             = $radar
     quarantineBatches = $qBatches.ToArray()
+    nonCDrives        = $nonCDrives.ToArray()
     migration         = $migration
     changelog         = $changelog
     readme         = $readmeText
