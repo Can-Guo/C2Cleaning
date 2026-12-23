@@ -45,6 +45,20 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);fon
 .mode-tag.static{background:var(--warn-soft);color:var(--warn-text)}
 
 .top-tools{display:flex;align-items:center;gap:10px}
+.mode-seg{display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:var(--card-alt);border:1px solid var(--line);gap:2px}
+.mode-seg button{border:none;background:transparent;color:var(--muted);font-family:inherit;font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;cursor:pointer;transition:background .2s var(--ease),color .2s var(--ease),box-shadow .2s var(--ease)}
+.mode-seg button.active{background:var(--card);color:var(--text-strong);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.simple-brief{display:none;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 18px;border-radius:18px;background:var(--card-alt);border:1px solid var(--line);font-size:13px;line-height:1.55;color:var(--text);margin-top:-6px;margin-bottom:8px;animation:fade .25s var(--ease)}
+.simple-brief strong{color:var(--text-strong);font-weight:600}
+.simple-brief .s-accent{color:var(--accent-fg);font-weight:600}
+.simple-brief .s-link{border:1px solid transparent;background:var(--accent-soft);color:var(--accent-fg);font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:6px 14px;border-radius:999px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;transition:background .22s var(--ease),color .22s var(--ease),transform .18s var(--ease),box-shadow .22s var(--ease)}
+.simple-brief .s-link .s-arrow{display:inline-block;transition:transform .2s var(--ease)}
+.simple-brief .s-link:hover{background:var(--accent);color:#fff;box-shadow:0 6px 16px var(--accent-glow);transform:translateY(-1px)}
+.simple-brief .s-link:hover .s-arrow{transform:translateX(2px)}
+.simple-brief .s-link:active{transform:scale(.96)}
+body.ui-simple .expert-only{display:none !important}
+body.ui-simple .simple-brief{display:flex}
+body.ui-simple .wrap{padding-top:34px;padding-bottom:44px}
 .swatches{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:999px;background:var(--card-alt)}
 .sw{width:14px;height:14px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;transition:transform .18s var(--ease),border-color .18s}
 .sw:hover{transform:scale(1.15)}
@@ -243,15 +257,20 @@ footer a:hover{text-decoration:underline}
     <div class="brand">
       <div class="brand-dot">C:</div>
       <span class="brand-title">C2Cleaning</span>
-      <span id="verTag" class="ver-tag">v2.0.0</span>
+      <span id="verTag" class="ver-tag">v2.1.0</span>
       <span id="modeTag" class="mode-tag static">静态快照</span>
     </div>
     <div class="top-tools">
+      <div class="mode-seg" role="group" aria-label="界面模式">
+        <button type="button" id="segSimple" class="active">简约模式</button>
+        <button type="button" id="segExpert">专家模式</button>
+      </div>
       <div class="swatches" title="主题色（紫 / 蓝 / 绿）">
         <button class="sw" data-c="purple" aria-label="紫色主题"></button>
         <button class="sw active" data-c="blue" aria-label="蓝色主题"></button>
         <button class="sw" data-c="green" aria-label="绿色主题"></button>
       </div>
+      <button id="btnLang" class="icon-btn" title="Switch language / 切换语言" style="font-size:11.5px;font-weight:700;width:auto;padding:0 8px">EN</button>
       <button id="btnRefresh" class="icon-btn" title="刷新状态">↻</button>
       <button id="btnTheme" class="icon-btn" title="切换浅色/深色">◐</button>
       <button id="btnStop" class="icon-btn" style="display:none" title="关闭本地服务">⏻</button>
@@ -337,7 +356,12 @@ footer a:hover{text-decoration:underline}
     </div>
   </section>
 
-  <nav class="tabs">
+  <div id="simpleBrief" class="simple-brief">
+    <span id="sSentence">正在计算 C 盘趋势与安全可清理空间…</span>
+    <button id="sToExpert" type="button" class="s-link"><span>专家模式 · 7 页</span><span class="s-arrow">›</span></button>
+  </div>
+
+  <nav class="tabs expert-only">
     <button class="tab active" data-tab="overview">总览</button>
     <button class="tab" data-tab="manifest">待清理清单</button>
     <button class="tab" data-tab="radar">大文件雷达</button>
@@ -347,7 +371,7 @@ footer a:hover{text-decoration:underline}
     <button class="tab" data-tab="docs">文档指南</button>
   </nav>
 
-  <section id="tab-overview" class="panel active">
+  <section id="tab-overview" class="panel active expert-only">
     <div class="grid-2">
       <div class="card">
         <div class="card-head"><h2>可用空间趋势</h2><small>悬停查看详情 (GB)</small></div>
@@ -367,7 +391,7 @@ footer a:hover{text-decoration:underline}
     </div>
   </section>
 
-  <section id="tab-radar" class="panel">
+  <section id="tab-radar" class="panel expert-only">
     <div class="card">
       <div class="card-head">
         <h2>只读大文件雷达</h2>
@@ -416,7 +440,7 @@ footer a:hover{text-decoration:underline}
     </div>
   </section>
 
-  <section id="tab-manifest" class="panel">
+  <section id="tab-manifest" class="panel expert-only">
     <div class="card">
       <div class="card-head">
         <h2>将会清理的文件夹与文件</h2>
@@ -450,7 +474,7 @@ footer a:hover{text-decoration:underline}
     </div>
   </section>
 
-  <section id="tab-history" class="panel">
+  <section id="tab-history" class="panel expert-only">
     <div class="card">
       <div class="card-head"><h2>定期清理历史</h2><small>logs/periodic-cleanup-log.txt</small></div>
       <div class="tscroll">
@@ -475,7 +499,7 @@ footer a:hover{text-decoration:underline}
     </div>
   </section>
 
-  <section id="tab-schedule" class="panel">
+  <section id="tab-schedule" class="panel expert-only">
     <div class="card">
       <div class="card-head"><h2>周期性计划任务</h2><small>Windows 任务计划程序 · 关闭控制台也照常执行</small></div>
       <div class="task-box">
@@ -541,7 +565,7 @@ footer a:hover{text-decoration:underline}
     </div>
   </section>
 
-  <section id="tab-logs" class="panel">
+  <section id="tab-logs" class="panel expert-only">
     <div class="card">
       <div class="card-head">
         <h2>运行日志</h2>
@@ -559,7 +583,7 @@ footer a:hover{text-decoration:underline}
     </div>
   </section>
 
-  <section id="tab-docs" class="panel">
+  <section id="tab-docs" class="panel expert-only">
     <div class="card">
       <div class="card-head">
         <h2>文档指南（README.md）</h2>
@@ -569,7 +593,7 @@ footer a:hover{text-decoration:underline}
         </div>
       </div>
       <div class="doc-meta">
-        <span class="badge accent" id="docVer">v2.0.0</span>
+        <span class="badge accent" id="docVer">v2.1.0</span>
         <a id="docRepoLink" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">github.com/Can-Guo/C2Cleaning ↗</a>
         <span style="color:var(--muted)">·</span>
         <span class="badge neutral">MIT License</span>
@@ -583,7 +607,7 @@ footer a:hover{text-decoration:underline}
 
   <footer>
     <div class="f-row">
-      <strong id="fVer">C2Cleaning v2.0.0</strong>
+      <strong id="fVer">C2Cleaning v2.1.0</strong>
       <span>·</span>
       <a id="fRepo" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">GitHub: Can-Guo/C2Cleaning ↗</a>
       <span>·</span>
@@ -659,8 +683,117 @@ function applyMode(m){
   else document.documentElement.removeAttribute('data-theme');
   localStorage.setItem('cleanup_mode',m);
 }
+const I18N={
+  zh:{
+    simpleMode:'简约模式',expertMode:'专家模式',heroTitle:'简洁、可控的 C 盘维护',
+    modeLive:'本地控制台',modeStatic:'静态快照',modeClosed:'已关闭',
+    staticNotice:'当前为离线快照模式。如需一键预览、确认清单后清理、快捷启停自动任务或保存配置，请双击根目录 <strong><code>打开可视化控制台.cmd</code></strong>。',
+    diskTitle:'磁盘空间',total:'总容量',used:'已用空间',freePct:'可用比例',freeUnit:'GB 可用',
+    btnPreview:'预览扫描',btnCleanUser:'用户侧清理',btnCleanFull:'完整清理 (UAC)',
+    maintTitle:'周期维护状态',autoClean:'自动清理',
+    kpiTask:'自动清理任务',kpiDism:'DISM 组件库',kpiLast:'上次定期释放',kpiDry:'待清理预览',
+    healthOk:'空间健康',healthWarn:'注意清理',healthBad:'空间告警',
+    hintOk:'保持 ≥ 15% 可用，系统稳健',
+    tabs:['总览','待清理清单','大文件雷达','历史记录','周期与配置','运行日志','文档指南'],
+    expertBtn:'专家模式 · 7 页',
+    trendTitle:'可用空间趋势',bkTitleEmpty:'空间释放构成',gdTitle:'膨胀归因榜（Growth Diff）',
+    radarTitle:'只读大文件雷达',radarScan:'开始只读扫描',migTitle:'治本迁移体检（开发者 / AI / 系统大户）',migScan:'体检扫描',
+    histTitle:'定期清理历史',qTitle:'软隔离区（7 天可逆恢复）',qPurgeAll:'清空全部',
+    schedTitle:'周期性计划任务',saveBtn:'保存配置',syncBtn:'保存并同步计划任务 (UAC)',delBtn:'卸载计划任务',
+    logsTitle:'运行日志',docsTitle:'文档指南（README.md）',docRefresh:'刷新文档',docRaw:'查看源码',docPreview:'预览排版',
+    onlyPos:'仅看 >0',catAll:'全选',catSafe:'仅推荐安全项',catNone:'全不选',
+    autoBottom:'自动滚到底部',copyLog:'复制日志',
+    mCancel:'取消',mRescan:'重新扫描',mGo:'确认执行清理',mQuar:'软隔离（可逆）',
+    fDocs:'文档指南',fNote:'零依赖原生 HTML/CSS/SVG · 仅本机运行 · 清理前请自行备份重要数据'
+  },
+  en:{
+    simpleMode:'Simple Mode',expertMode:'Expert Mode',heroTitle:'Clean, Controlled C: Maintenance',
+    modeLive:'Live Console',modeStatic:'Static Snapshot',modeClosed:'Closed',
+    staticNotice:'Offline snapshot mode. Double-click <strong><code>打开可视化控制台.cmd</code></strong> to preview, clean, toggle schedules, or edit settings.',
+    diskTitle:'Disk Space',total:'Total',used:'Used',freePct:'Free %',freeUnit:'GB Free',
+    btnPreview:'Preview Scan',btnCleanUser:'User Clean',btnCleanFull:'Full Clean (UAC)',
+    maintTitle:'Scheduled Maintenance',autoClean:'Auto Clean',
+    kpiTask:'Scheduled Task',kpiDism:'DISM Store',kpiLast:'Last Freed',kpiDry:'Pending Preview',
+    healthOk:'Healthy',healthWarn:'Caution',healthBad:'Low Space',
+    hintOk:'Keep ≥ 15% free for system stability',
+    tabs:['Overview','Manifest','Disk Radar','History','Schedule & Config','Logs','Docs'],
+    expertBtn:'Expert Mode · 7 Tabs',
+    trendTitle:'Free Space Trend',bkTitleEmpty:'Cleanup Breakdown',gdTitle:'Growth Attribution (Growth Diff)',
+    radarTitle:'Read-Only Large File Radar',radarScan:'Start Read-Only Scan',migTitle:'Migration Advisor (Dev / AI / System)',migScan:'Run Check',
+    histTitle:'Cleanup History',qTitle:'Soft Quarantine (7-Day Reversible)',qPurgeAll:'Purge All',
+    schedTitle:'Periodic Scheduled Task',saveBtn:'Save Config',syncBtn:'Save & Sync Task (UAC)',delBtn:'Remove Task',
+    logsTitle:'Runtime Logs',docsTitle:'Documentation (README.md)',docRefresh:'Refresh',docRaw:'Raw Markdown',docPreview:'Preview',
+    onlyPos:'>0 Only',catAll:'Select All',catSafe:'Safe Preset',catNone:'Clear All',
+    autoBottom:'Auto Scroll',copyLog:'Copy Log',
+    mCancel:'Cancel',mRescan:'Rescan',mGo:'Confirm Cleanup',mQuar:'Quarantine (Reversible)',
+    fDocs:'Docs',fNote:'Zero-dependency HTML/CSS/SVG · Local only · Back up important data first'
+  }
+};
+let LANG=localStorage.getItem('cleanup_lang')==='en'?'en':'zh';
+const T=k=>(I18N[LANG]&&I18N[LANG][k])||I18N.zh[k]||k;
+function applyLang(l){
+  LANG=l==='en'?'en':'zh';
+  localStorage.setItem('cleanup_lang',LANG);
+  document.documentElement.lang=LANG==='en'?'en':'zh-CN';
+  $('btnLang').textContent=LANG==='en'?'中':'EN';
+  $('segSimple').textContent=T('simpleMode');
+  $('segExpert').textContent=T('expertMode');
+  const h1=document.querySelector('.hero-head h1');if(h1)h1.textContent=T('heroTitle');
+  $('staticNotice').innerHTML=`<span>${T('staticNotice')}</span>`;
+  const tag=$('modeTag');tag.textContent=IS_HTTP?T('modeLive'):T('modeStatic');
+  document.querySelector('.bento .card:first-child .card-head h2').textContent=T('diskTitle');
+  const kvs=document.querySelectorAll('.disk-meta .kv span');
+  if(kvs.length>=3){kvs[0].textContent=T('total');kvs[1].textContent=T('used');kvs[2].textContent=T('freePct');}
+  document.querySelector('.ring-unit').textContent=T('freeUnit');
+  $('btnDryRun').textContent=T('btnPreview');
+  $('btnCleanUser').textContent=T('btnCleanUser');
+  $('btnCleanFull').textContent=T('btnCleanFull');
+  document.querySelector('.bento .card:last-child .card-head h2').textContent=T('maintTitle');
+  document.querySelector('.bento .card:last-child .quick-sw > span').textContent=T('autoClean');
+  const kls=document.querySelectorAll('.bento .kpi-l');
+  if(kls.length>=4){kls[0].textContent=T('kpiTask');kls[1].textContent=T('kpiDism');kls[2].textContent=T('kpiLast');kls[3].textContent=T('kpiDry');}
+  const tabs=document.querySelectorAll('.tabs .tab');
+  T('tabs').forEach((lbl,i)=>{if(tabs[i])tabs[i].textContent=lbl;});
+  const sExp=$('sToExpert')?.querySelector('span:first-child');if(sExp)sExp.textContent=T('expertBtn');
+  document.querySelector('#tab-overview .grid-2 .card:first-child h2').textContent=T('trendTitle');
+  document.querySelector('#tab-overview > .card h2').textContent=T('gdTitle');
+  document.querySelector('#tab-radar .card:first-child h2').textContent=T('radarTitle');
+  $('btnRadar').textContent=T('radarScan');
+  document.querySelector('#tab-radar .card:last-child h2').textContent=T('migTitle');
+  $('btnMigScan').textContent=T('migScan');
+  document.querySelector('#tab-history .card:first-child h2').textContent=T('histTitle');
+  document.querySelector('#tab-history .card:last-child h2').textContent=T('qTitle');
+  $('btnQPurgeAll').textContent=T('qPurgeAll');
+  document.querySelector('#tab-schedule h2').textContent=T('schedTitle');
+  $('btnSave').textContent=T('saveBtn');$('btnTaskSync').textContent=T('syncBtn');$('btnTaskDel').textContent=T('delBtn');
+  document.querySelector('#tab-logs h2').textContent=T('logsTitle');
+  $('btnLogBottom').textContent=T('autoBottom');$('btnLogCopy').textContent=T('copyLog');
+  document.querySelector('#tab-docs h2').textContent=T('docsTitle');
+  $('btnDocRefresh').textContent=T('docRefresh');
+  $('btnDocRaw').textContent=DOC_RAW_MODE?T('docPreview'):T('docRaw');
+  $('fOnlyPos').textContent=T('onlyPos');
+  $('catAll').textContent=T('catAll');$('catSafe').textContent=T('catSafe');$('catNone').textContent=T('catNone');
+  $('mCancel').textContent=T('mCancel');$('mRescan').textContent=T('mRescan');$('mGo').textContent=T('mGo');
+  const mq=document.querySelector('#confirmBg .quick-sw span');if(mq)mq.textContent=T('mQuar');
+  $('fDocsLink').textContent=T('fDocs');
+  const fRows=document.querySelectorAll('footer .f-row');if(fRows.length>=2&&fRows[1].lastElementChild)fRows[1].lastElementChild.textContent=T('fNote');
+  if(DATA)render(DATA);
+}
+$('btnLang').onclick=()=>applyLang(LANG==='zh'?'en':'zh');
 applyAccent(localStorage.getItem('cleanup_accent')||'blue');
 applyMode(localStorage.getItem('cleanup_mode')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
+function applyUiMode(m){
+  const mode=m==='expert'?'expert':'simple';
+  document.body.classList.toggle('ui-simple',mode==='simple');
+  $('segSimple').classList.toggle('active',mode==='simple');
+  $('segExpert').classList.toggle('active',mode==='expert');
+  localStorage.setItem('cleanup_ui_mode',mode);
+  if(mode==='expert'&&DATA&&$('tab-overview').classList.contains('active'))setTimeout(()=>drawTrend(DATA.trend||[]),30);
+}
+applyUiMode(localStorage.getItem('cleanup_ui_mode')||'simple');
+$('segSimple').onclick=()=>applyUiMode('simple');
+$('segExpert').onclick=()=>applyUiMode('expert');
+$('sToExpert').onclick=()=>applyUiMode('expert');
 document.querySelectorAll('.sw').forEach(b=>b.onclick=()=>applyAccent(b.dataset.c));
 $('btnTheme').onclick=()=>applyMode(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');
 
@@ -694,7 +827,7 @@ function initModeUI(){
 function render(d){
   DATA=d;
   const meta=d.meta||{};
-  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v2.0.0';
+  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v2.1.0';
   const repoUrl=meta.repoUrl||'https://github.com/Can-Guo/C2Cleaning';
   const copyTxt=meta.copyright||'© 2026 Can-Guo';
   $('verTag').textContent=ver;$('docVer').textContent=ver;
@@ -715,9 +848,9 @@ function render(d){
   $('usedBar').style.width=Math.max(0,Math.min(100,up))+'%';$('usedBar').style.background=col;
 
   const hb=$('healthBadge');
-  if(dk.health==='danger'){hb.className='badge bad';hb.textContent='空间告警';$('healthHint').textContent=`低于 ${d.config?.thresholds?.warnFreeGB??12} GB，建议立即清理`;}
-  else if(dk.health==='warning'){hb.className='badge warn';hb.textContent='注意清理';$('healthHint').textContent=`低于 ${d.config?.thresholds?.cautionFreeGB??20} GB，下次自动触发 DISM`;}
-  else{hb.className='badge ok';hb.textContent='空间健康';$('healthHint').textContent='保持 ≥ 15% 可用，系统稳健';}
+  if(dk.health==='danger'){hb.className='badge bad';hb.textContent=T('healthBad');$('healthHint').textContent=LANG==='en'?`Below ${d.config?.thresholds?.warnFreeGB??12} GB, clean soon`:`低于 ${d.config?.thresholds?.warnFreeGB??12} GB，建议立即清理`;}
+  else if(dk.health==='warning'){hb.className='badge warn';hb.textContent=T('healthWarn');$('healthHint').textContent=LANG==='en'?`Below ${d.config?.thresholds?.cautionFreeGB??20} GB, DISM runs next`:`低于 ${d.config?.thresholds?.cautionFreeGB??20} GB，下次自动触发 DISM`;}
+  else{hb.className='badge ok';hb.textContent=T('healthOk');$('healthHint').textContent=T('hintOk');}
 
   const t=d.task||{};
   $('quickTaskToggle').checked=t.registered?!!t.enabled:(d.config?.task?.enabled!==false);
@@ -757,6 +890,7 @@ function render(d){
   drawMigration(d.migration);
   drawQuarantine(d.quarantineBatches||[]);
   drawManifest(d);
+  drawSimple(d);
   drawHistory(runs);
   drawConfig(d);
   drawLog(d);
@@ -805,6 +939,38 @@ function drawBreakdown(d){
   }
   const mx=Math.max(.01,...rows.map(r=>r.gb));
   $('bkList').innerHTML=rows.length?rows.map(r=>`<div class="bar-row"><div class="bar-row-h"><span>${esc(r.name)}</span><strong>${fmtSz(r.gb)}</strong></div><div class="bar-bg"><div class="bar-fg" style="width:${(r.gb/mx*100).toFixed(1)}%"></div></div></div>`).join(''):'<div style="color:var(--muted);font-size:13px;padding:10px 0">暂无记录，点击「预览扫描」或执行一次清理后自动显示构成。</div>';
+}
+
+function drawSimple(d){
+  const dk=d.disk||{},free=+dk.freeGB||0,en=LANG==='en';
+  let daysPart=en?'Space trend stable':'空间趋势稳定';
+  const gd=d.growthDiff;
+  if(gd&&gd.fromTime&&gd.toTime&&+gd.freeDeltaGB<-0.05){
+    const t0=Date.parse(String(gd.fromTime).replace(' ','T'));
+    const t1=Date.parse(String(gd.toTime).replace(' ','T'));
+    const spanDays=Math.max(0.25,(t1-t0)/86400000);
+    const burnPerDay=(-+gd.freeDeltaGB)/spanDays;
+    if(burnPerDay>0.01){
+      const est=Math.max(0,Math.round(free/burnPerDay));
+      daysPart=en?`~<strong class="s-accent">${est} days</strong> left`:`预计 C 盘还能撑约 <strong class="s-accent">${est} 天</strong>`;
+    }
+  }else if(!gd){
+    daysPart=en?`<strong>${fmt(free,1)} GB</strong> free (scan again to estimate days)`:`剩余 <strong>${fmt(free,1)} GB</strong>（再扫一次即可预测天数）`;
+  }
+  let culpritPart=en?'no major growth culprit':'暂未检测到明显膨胀元凶';
+  const topGrow=(gd?.items||[]).find(x=>+x.deltaGB>0);
+  const topDry=(d.lastDryRun?.items||[])[0];
+  if(topGrow){
+    culpritPart=en?`top grower <strong>${esc(topGrow.label)} (+${fmtSz(topGrow.deltaGB)})</strong>`:`最大膨胀元凶 <strong>${esc(topGrow.label)}（+${fmtSz(topGrow.deltaGB)}）</strong>`;
+  }else if(topDry){
+    culpritPart=en?`largest item <strong>${esc(topDry.label)} (${fmtSz(topDry.beforeGB)})</strong>`:`最大待清理项 <strong>${esc(topDry.label)}（${fmtSz(topDry.beforeGB)}）</strong>`;
+  }
+  let cleanPart=en?'click Preview Scan to check':'点击「预览扫描」查看可释放空间';
+  if(d.lastDryRun&&Array.isArray(d.lastDryRun.items)){
+    const safeSum=d.lastDryRun.items.filter(x=>!x.risk||x.risk==='safe'||x.risk==='low').reduce((a,x)=>a+ (+x.beforeGB||0),0);
+    cleanPart=en?`safe clean frees ~<strong class="s-accent">${fmtSz(safeSum)}</strong>`:`安全清理可释放约 <strong class="s-accent">${fmtSz(safeSum)}</strong>`;
+  }
+  $('sSentence').innerHTML=`${daysPart} · ${culpritPart} · ${cleanPart}`;
 }
 
 function drawGrowth(gd){
@@ -998,7 +1164,7 @@ async function runDryRun(openTab=false){
   try{
     const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'dryrun'})});
     render(r.status);toast(r.message||'预览扫描完成');
-    if(openTab)document.querySelector('[data-tab="manifest"]').click();
+    if(openTab&&!document.body.classList.contains('ui-simple'))document.querySelector('[data-tab="manifest"]').click();
   }catch(e){toast('扫描失败：'+e.message);}finally{setBusy(false);}
 }
 async function openCleanConfirm(action){
@@ -1149,6 +1315,7 @@ window.addEventListener('resize',()=>{if(DATA&&$('tab-overview').classList.conta
 
 initModeUI();
 if(DATA)render(DATA);
+applyLang(LANG);
 if(IS_HTTP)api('/api/status').then(render).catch(()=>{});
 })();
 </script>
