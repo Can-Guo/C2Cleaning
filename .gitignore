@@ -1,9 +1,18 @@
-# Runtime logs
+# Runtime logs (keep folder via .gitkeep)
+logs/*
+!logs/.gitkeep
+
+# Runtime history & generated state (keep folder via .gitkeep)
+history/*
+!history/.gitkeep
+
+# Generated UI snapshot
+src/ui/dashboard-data.js
+
+# Legacy flat-layout runtime leftovers (if any)
 *-log*.txt
 *.log
 *.old
-
-# Generated snapshots & local machine state
 dashboard-data.js
 last-dryrun.json
 last-user-run.json
@@ -14,7 +23,6 @@ dism-last-date.txt
 *.zstd
 *.jsonl
 session-*.json
-C盘清理_对话上下文.md
 
 # OS / editor clutter
 Thumbs.db

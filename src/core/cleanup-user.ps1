@@ -1,28 +1,33 @@
 ﻿#requires -Version 5.1
 <#
   C 盘用户侧定期清理脚本（无需管理员）
-  用法（普通 PowerShell）：
-    powershell -NoProfile -ExecutionPolicy Bypass -File cleanup-C-user.ps1
-    powershell -NoProfile -ExecutionPolicy Bypass -File cleanup-C-user.ps1 -DryRun   # 只统计不删除
-  说明：
-    - 支持读取同目录 config.json（开关分类、最小阈值、保护路径、日志轮转大小）
-    - 只清缓存/日志/旧安装包/崩溃转储，绝不整目录删除用户数据或配置
-    - 写入结构化快照 last-user-run.json / last-dryrun.json，供 HTML 仪表盘展示
+  路径约定：位于 <repo>/src/core/cleanup-user.ps1
+    - 配置：<repo>/config.json
+    - 日志：<repo>/logs/cleanup-user-log.txt
+    - 快照：<repo>/history/last-dryrun.json | last-user-run.json
 #>
 [CmdletBinding()]
-param([switch]$DryRun)
+param(
+    [switch]$DryRun,
+    [string]$ExcludeFile = '',
+    [switch]$SkipRecycleBin
+)
 
 $ErrorActionPreference = 'Continue'
-$scriptDir = $PSScriptRoot
-if ([string]::IsNullOrWhiteSpace($scriptDir)) {
-    try { $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $scriptDir = $null }
+$coreDir = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($coreDir)) {
+    try { $coreDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $coreDir = (Get-Location).Path }
 }
-if ([string]::IsNullOrWhiteSpace($scriptDir)) { $scriptDir = (Get-Location).Path }
+$rootDir = Split-Path -Parent (Split-Path -Parent $coreDir)
+$logsDir = Join-Path $rootDir 'logs'
+$historyDir = Join-Path $rootDir 'history'
+if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
+if (-not (Test-Path -LiteralPath $historyDir)) { New-Item -ItemType Directory -Path $historyDir -Force | Out-Null }
 
-$configPath = Join-Path $scriptDir 'config.json'
+$configPath = Join-Path $rootDir 'config.json'
 $cfg = $null
 if (Test-Path -LiteralPath $configPath) {
-    try { $cfg = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $cfg = $null }
+    try { $cfg = [System.IO.File]::ReadAllText($configPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $cfg = $null }
 }
 
 $logMaxKB = 300
@@ -34,6 +39,21 @@ if ($cfg -and $cfg.thresholds) {
 }
 if ($cfg -and $cfg.protectPaths) {
     $protectPaths = @($cfg.protectPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { [string]$_ })
+}
+$excludeExact = @{}
+if (-not [string]::IsNullOrWhiteSpace($ExcludeFile) -and (Test-Path -LiteralPath $ExcludeFile)) {
+    try {
+        $exList = [System.IO.File]::ReadAllText($ExcludeFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($ep in @($exList)) {
+            if (-not [string]::IsNullOrWhiteSpace($ep)) { $excludeExact[([string]$ep).ToLowerInvariant()] = $true }
+        }
+    } catch {}
+}
+
+function Test-PathExcluded {
+    param([string]$Path)
+    if ($excludeExact.Count -eq 0) { return $false }
+    return $excludeExact.ContainsKey($Path.ToLowerInvariant())
 }
 
 function Test-CategoryEnabled {
@@ -70,7 +90,7 @@ function SzGB {
     } catch { return 0 }
 }
 
-$logPath = Join-Path $scriptDir 'cleanup-C-user-log.txt'
+$logPath = Join-Path $logsDir 'cleanup-user-log.txt'
 if (Test-Path -LiteralPath $logPath) {
     try {
         if ((Get-Item -LiteralPath $logPath).Length -gt ($logMaxKB * 1KB)) {
@@ -90,18 +110,15 @@ $U = $env:USERPROFILE
 $L = Join-Path $U 'AppData\Local'
 $R = Join-Path $U 'AppData\Roaming'
 
-# 分类目录目标（严格保留白名单缓存/日志子目录语义）
+# 分类白名单目录目标
 $dirTargets = @(
-    # 系统/临时
     @{ Category = 'temp';     Label = '用户临时文件 Temp';                  Path = "$L\Temp" },
     @{ Category = 'temp';     Label = '崩溃转储 CrashDumps';                Path = "$L\CrashDumps" },
-    # 包管理器缓存
     @{ Category = 'pkg';      Label = 'uv 缓存';                            Path = "$L\uv\cache" },
     @{ Category = 'pkg';      Label = 'npm 缓存';                           Path = "$L\npm-cache" },
     @{ Category = 'pkg';      Label = 'pnpm store';                         Path = "$L\pnpm\store" },
     @{ Category = 'pkg';      Label = 'pnpm 缓存';                          Path = "$L\pnpm-cache" },
     @{ Category = 'pkg';      Label = 'pip 缓存';                           Path = "$L\pip\cache" },
-    # Edge 缓存（不碰书签/密码/Cookie/历史）
     @{ Category = 'edge';     Label = 'Edge Cache';                         Path = "$L\Microsoft\Edge\User Data\Default\Cache" },
     @{ Category = 'edge';     Label = 'Edge Code Cache';                    Path = "$L\Microsoft\Edge\User Data\Default\Code Cache" },
     @{ Category = 'edge';     Label = 'Edge GPUCache';                      Path = "$L\Microsoft\Edge\User Data\Default\GPUCache" },
@@ -109,7 +126,6 @@ $dirTargets = @(
     @{ Category = 'edge';     Label = 'Edge component_crx_cache';           Path = "$L\Microsoft\Edge\User Data\component_crx_cache" },
     @{ Category = 'edge';     Label = 'Edge GrShaderCache';                 Path = "$L\Microsoft\Edge\User Data\GrShaderCache" },
     @{ Category = 'edge';     Label = 'Edge ShaderCache';                   Path = "$L\Microsoft\Edge\User Data\ShaderCache" },
-    # Chrome 缓存
     @{ Category = 'chrome';   Label = 'Chrome Cache';                       Path = "$L\Google\Chrome\User Data\Default\Cache" },
     @{ Category = 'chrome';   Label = 'Chrome Code Cache';                  Path = "$L\Google\Chrome\User Data\Default\Code Cache" },
     @{ Category = 'chrome';   Label = 'Chrome GPUCache';                    Path = "$L\Google\Chrome\User Data\Default\GPUCache" },
@@ -120,26 +136,20 @@ $dirTargets = @(
     @{ Category = 'chrome';   Label = 'Chrome CertificateRevocation';       Path = "$L\Google\Chrome\User Data\CertificateRevocation" },
     @{ Category = 'chrome';   Label = 'Chrome Safe Browsing';               Path = "$L\Google\Chrome\User Data\Safe Browsing" },
     @{ Category = 'chrome';   Label = 'Chrome WasmTtsEngine';               Path = "$L\Google\Chrome\User Data\WasmTtsEngine" },
-    # 剪映：只清日志/缓存/CEF；Download 单独只删旧安装包
     @{ Category = 'jianying'; Label = '剪映日志 Log';                       Path = "$L\JianyingPro\User Data\Log" },
     @{ Category = 'jianying'; Label = '剪映缓存 Cache';                     Path = "$L\JianyingPro\User Data\Cache" },
     @{ Category = 'jianying'; Label = '剪映内嵌浏览器 CEF';                 Path = "$L\JianyingPro\User Data\CEF" },
-    # 豆包
     @{ Category = 'doubao';   Label = '豆包 gecko_cache';                   Path = "$L\Doubao\User Data\gecko_cache" },
     @{ Category = 'doubao';   Label = '豆包 sandbox_runtime';               Path = "$L\Doubao\User Data\sandbox_runtime" },
     @{ Category = 'doubao';   Label = '豆包 hot_fix';                       Path = "$L\Doubao\User Data\hot_fix" },
     @{ Category = 'doubao';   Label = '豆包 sandbox_envs_dir';              Path = "$L\Doubao\User Data\Default\sandbox_envs_dir" },
-    # 其他
     @{ Category = 'other';    Label = 'WinGet 下载包';                      Path = "$L\Microsoft\WinGet\Packages" },
     @{ Category = 'other';    Label = 'OneDrive 日志';                      Path = "$L\Microsoft\OneDrive\logs" },
-    # 飞书
     @{ Category = 'lark';     Label = '飞书更新包 update';                  Path = "$R\LarkShell\update" },
     @{ Category = 'lark';     Label = '飞书 sandbox_runtime';               Path = "$R\LarkShell\sandbox_runtime" },
     @{ Category = 'lark';     Label = '飞书 sdk_storage 日志';              Path = "$R\LarkShell\sdk_storage\log" },
-    # 微信 / 企业微信
     @{ Category = 'wechat';   Label = '微信 xwechat 日志';                  Path = "$R\Tencent\xwechat\log" },
     @{ Category = 'wechat';   Label = '企业微信补丁 patch';                 Path = "$R\Tencent\WXWork\patch" },
-    # 即梦 / 编辑器
     @{ Category = 'dreamina'; Label = '即梦更新包';                         Path = "$R\dreamina-desktop\updates\packages" },
     @{ Category = 'dreamina'; Label = '即梦缓存';                           Path = "$R\dreamina-desktop\Cache" },
     @{ Category = 'editors';  Label = 'Cursor CachedData';                  Path = "$R\Cursor\CachedData" },
@@ -152,7 +162,6 @@ $dirTargets = @(
     @{ Category = 'editors';  Label = 'VS Code CachedExtensionVSIXs';       Path = "$R\Code\CachedExtensionVSIXs" }
 )
 
-# 飞书每个用户 profile 下的浏览器缓存与内嵌豆包沙箱（逐个子目录，绝不删整个 profile）
 $ahaUsers = Join-Path $R 'LarkShell\aha\users'
 if (Test-Path -LiteralPath $ahaUsers -ErrorAction SilentlyContinue) {
     foreach ($u in (Get-ChildItem -LiteralPath $ahaUsers -Directory -Force -ErrorAction SilentlyContinue)) {
@@ -176,13 +185,13 @@ $seen = @{}
 $items = New-Object System.Collections.Generic.List[object]
 
 function Invoke-ContentClean {
-    param(
-        [string]$Path,
-        [string]$Category,
-        [string]$Label
-    )
+    param([string]$Path, [string]$Category, [string]$Label)
     if (-not (Test-CategoryEnabled $Category)) { return 0 }
     if (Test-PathProtected $Path) { return 0 }
+    if (Test-PathExcluded $Path) {
+        Write-Log "[跳过] 本次已取消勾选：$Path"
+        return 0
+    }
     if (-not (Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue)) { return 0 }
     if ($seen.ContainsKey($Path)) { return 0 }
     $seen[$Path] = $true
@@ -193,13 +202,8 @@ function Invoke-ContentClean {
     if ($DryRun) {
         Write-Log ("[DRY] {0,8:N3} GB  {1}" -f $sz, $Path)
         $items.Add([pscustomobject]@{
-            category = $Category
-            label    = $Label
-            path     = $Path
-            kind     = '目录内容'
-            beforeGB = $sz
-            freedGB  = 0
-            afterGB  = $sz
+            category = $Category; label = $Label; path = $Path
+            kind = '目录内容'; beforeGB = $sz; freedGB = 0; afterGB = $sz
         })
         return $sz
     }
@@ -210,13 +214,8 @@ function Invoke-ContentClean {
     if ($freed -lt 0) { $freed = 0 }
     Write-Log ("[{0,6:N3} GB] {1}  (剩余 {2:N3} GB)" -f $freed, $Path, $after)
     $items.Add([pscustomobject]@{
-        category = $Category
-        label    = $Label
-        path     = $Path
-        kind     = '目录内容'
-        beforeGB = $sz
-        freedGB  = $freed
-        afterGB  = $after
+        category = $Category; label = $Label; path = $Path
+        kind = '目录内容'; beforeGB = $sz; freedGB = $freed; afterGB = $after
     })
     return $freed
 }
@@ -226,25 +225,20 @@ foreach ($t in $dirTargets) {
     if ($r) { $total += $r }
 }
 
-# 剪映 Download：只删旧安装包 update_*.exe（保留其它下载素材）
 if (Test-CategoryEnabled 'jianying') {
     $jyDl = Join-Path $L 'JianyingPro\User Data\Download'
-    if ((Test-Path -LiteralPath $jyDl) -and (-not (Test-PathProtected $jyDl))) {
+    if ((Test-Path -LiteralPath $jyDl -ErrorAction SilentlyContinue) -and (-not (Test-PathProtected $jyDl))) {
         $oldExe = Get-ChildItem -LiteralPath $jyDl -Force -File -Filter 'update_*.exe' -ErrorAction SilentlyContinue
         foreach ($f in $oldExe) {
             if (Test-PathProtected $f.FullName) { continue }
+            if (Test-PathExcluded $f.FullName) { Write-Log "[跳过] 本次已取消勾选：$($f.FullName)"; continue }
             $sz = [math]::Round($f.Length / 1GB, 3)
             if ($DryRun) {
                 Write-Log ("[DRY] {0,8:N3} GB  {1}" -f $sz, $f.FullName)
                 $total += $sz
                 $items.Add([pscustomobject]@{
-                    category = 'jianying'
-                    label    = "剪映旧安装包 $($f.Name)"
-                    path     = $f.FullName
-                    kind     = '文件'
-                    beforeGB = $sz
-                    freedGB  = 0
-                    afterGB  = $sz
+                    category = 'jianying'; label = "剪映旧安装包 $($f.Name)"; path = $f.FullName
+                    kind = '文件'; beforeGB = $sz; freedGB = 0; afterGB = $sz
                 })
                 continue
             }
@@ -253,20 +247,14 @@ if (Test-CategoryEnabled 'jianying') {
                 $total += $sz
                 Write-Log ("[{0,6:N3} GB] {1}" -f $sz, $f.FullName)
                 $items.Add([pscustomobject]@{
-                    category = 'jianying'
-                    label    = "剪映旧安装包 $($f.Name)"
-                    path     = $f.FullName
-                    kind     = '文件'
-                    beforeGB = $sz
-                    freedGB  = $sz
-                    afterGB  = 0
+                    category = 'jianying'; label = "剪映旧安装包 $($f.Name)"; path = $f.FullName
+                    kind = '文件'; beforeGB = $sz; freedGB = $sz; afterGB = 0
                 })
             } catch {}
         }
     }
 }
 
-# 各 *_updater 目录内容（旧安装包/待安装更新）
 if (Test-CategoryEnabled 'updaters') {
     foreach ($u in (Get-ChildItem -LiteralPath $L -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'updater' })) {
         $r = Invoke-ContentClean -Path $u.FullName -Category 'updaters' -Label "更新器 $($u.Name)"
@@ -274,10 +262,9 @@ if (Test-CategoryEnabled 'updaters') {
     }
 }
 
-# AppData\Local\Packages\*\LocalCache 与 TempState
 if (Test-CategoryEnabled 'packages') {
     $pkgRoot = Join-Path $L 'Packages'
-    if (Test-Path -LiteralPath $pkgRoot) {
+    if (Test-Path -LiteralPath $pkgRoot -ErrorAction SilentlyContinue) {
         foreach ($pkg in (Get-ChildItem -LiteralPath $pkgRoot -Directory -Force -ErrorAction SilentlyContinue)) {
             foreach ($sub in @('LocalCache', 'TempState')) {
                 $r = Invoke-ContentClean -Path (Join-Path $pkg.FullName $sub) -Category 'packages' -Label "UWP $($pkg.Name)\$sub"
@@ -287,8 +274,7 @@ if (Test-CategoryEnabled 'packages') {
     }
 }
 
-# 回收站（当前用户）
-if ((-not $DryRun) -and (Test-CategoryEnabled 'recycle')) {
+if ((-not $DryRun) -and (-not $SkipRecycleBin) -and (Test-CategoryEnabled 'recycle')) {
     try { Clear-RecycleBin -Force -DriveLetter C -ErrorAction SilentlyContinue } catch {}
 }
 
@@ -296,7 +282,6 @@ $afterGB = Get-FreeGB
 $elapsedSec = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
 $totalRounded = [math]::Round($total, 3)
 
-# 写出结构化结果供 HTML 仪表盘使用
 $summaryObj = [ordered]@{
     timestamp  = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
     dryRun     = [bool]$DryRun
@@ -307,9 +292,9 @@ $summaryObj = [ordered]@{
     itemCount  = $items.Count
     items      = @($items | Sort-Object -Property beforeGB -Descending)
 }
-$jsonFile = Join-Path $scriptDir ($(if ($DryRun) { 'last-dryrun.json' } else { 'last-user-run.json' }))
+$jsonFile = Join-Path $historyDir ($(if ($DryRun) { 'last-dryrun.json' } else { 'last-user-run.json' }))
 try {
-    $summaryObj | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $jsonFile -Encoding UTF8
+    [System.IO.File]::WriteAllText($jsonFile, ($summaryObj | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
 } catch {}
 
 if ($DryRun) {

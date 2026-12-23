@@ -1,17 +1,9 @@
 ﻿#requires -Version 5.1
 <#
-  C 盘定期清理调度脚本（由 Windows 任务计划或启动器调用）
-  顺序：1) 用户侧缓存清理（cleanup-C-user.ps1）
-        2) 系统侧清理（cleanup-C-elevated-v2.ps1，仅管理员时执行）
-           - 默认跳过 DISM；当 C: 可用 < DismThresholdGB，或距上次 DISM >= DismEveryDays 天时执行 DISM
-        3) 刷新 HTML 可视化仪表盘数据（build-dashboard.ps1 -> dashboard-data.js）
-  用法：
-    powershell -NoProfile -ExecutionPolicy Bypass -File cleanup-periodic.ps1
-    ... -UserOnly        只清用户侧
-    ... -SkipSystem      跳过系统侧
-    ... -ForceDism       强制本次执行 DISM
-    ... -DismThresholdGB 20 -DismEveryDays 90
-    ... -Quiet           不输出到控制台（计划任务用）
+  C 盘定期清理调度脚本（位于 <repo>/src/core/cleanup-periodic.ps1）
+  顺序：1) 用户侧缓存清理（src/core/cleanup-user.ps1）
+        2) 系统侧清理（src/core/cleanup-system.ps1，仅管理员时执行）
+        3) 刷新 HTML 仪表盘快照（src/core/build-dashboard.ps1 -> src/ui/dashboard-data.js）
 #>
 [CmdletBinding()]
 param(
@@ -20,21 +12,29 @@ param(
     [switch]$ForceDism,
     [int]$DismThresholdGB = 20,
     [int]$DismEveryDays = 90,
+    [string]$ExcludeUserFile = '',
+    [string]$ExcludeSystemFile = '',
+    [switch]$SkipRecycleBin,
     [switch]$Quiet
 )
+
 $ErrorActionPreference = 'Continue'
-$scriptDir = $PSScriptRoot
-if ([string]::IsNullOrWhiteSpace($scriptDir)) {
-    try { $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $scriptDir = $null }
+$coreDir = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($coreDir)) {
+    try { $coreDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $coreDir = (Get-Location).Path }
 }
-if ([string]::IsNullOrWhiteSpace($scriptDir)) { $scriptDir = (Get-Location).Path }
+$rootDir = Split-Path -Parent (Split-Path -Parent $coreDir)
+$logsDir = Join-Path $rootDir 'logs'
+$historyDir = Join-Path $rootDir 'history'
+if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
+if (-not (Test-Path -LiteralPath $historyDir)) { New-Item -ItemType Directory -Path $historyDir -Force | Out-Null }
 
 $warnFreeGB = 12
 $logMaxKB = 300
-$configPath = Join-Path $scriptDir 'config.json'
+$configPath = Join-Path $rootDir 'config.json'
 if (Test-Path -LiteralPath $configPath) {
     try {
-        $cfg = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $cfg = [System.IO.File]::ReadAllText($configPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
         if ($cfg.thresholds) {
             if (-not $PSBoundParameters.ContainsKey('DismThresholdGB') -and $null -ne $cfg.thresholds.dismThresholdGB) {
                 $DismThresholdGB = [int]$cfg.thresholds.dismThresholdGB
@@ -48,8 +48,8 @@ if (Test-Path -LiteralPath $configPath) {
     } catch {}
 }
 
-$logFile = Join-Path $scriptDir 'periodic-cleanup-log.txt'
-$dismMarker = Join-Path $scriptDir 'dism-last-date.txt'
+$logFile = Join-Path $logsDir 'periodic-cleanup-log.txt'
+$dismMarker = Join-Path $historyDir 'dism-last-date.txt'
 
 if (Test-Path -LiteralPath $logFile) {
     try {
@@ -90,18 +90,21 @@ $started = Get-Date
 Write-Log "==== 定期清理开始 | 可用 $freeStart GB | 管理员=$isAdmin | 用户=$env:USERNAME ===="
 
 # 1) 用户侧
-$userScript = Join-Path $scriptDir 'cleanup-C-user.ps1'
+$userScript = Join-Path $coreDir 'cleanup-user.ps1'
 if (Test-Path -LiteralPath $userScript) {
     $f0 = Get-FreeGB
-    $rc = Invoke-PS1 -File $userScript
+    $userArgs = @()
+    if (-not [string]::IsNullOrWhiteSpace($ExcludeUserFile)) { $userArgs += @('-ExcludeFile', $ExcludeUserFile) }
+    if ($SkipRecycleBin) { $userArgs += '-SkipRecycleBin' }
+    $rc = Invoke-PS1 -File $userScript -Arguments $userArgs
     $f1 = Get-FreeGB
     Write-Log ("[用户侧] 完成(exit={0})，释放 {1:N3} GB -> 可用 {2} GB" -f $rc, ($f1 - $f0), $f1)
-} else { Write-Log "[用户侧] 找不到 cleanup-C-user.ps1，跳过" }
+} else { Write-Log "[用户侧] 找不到 src/core/cleanup-user.ps1，跳过" }
 
 # 2) 系统侧
 if (-not $UserOnly -and -not $SkipSystem) {
     if ($isAdmin) {
-        $sysScript = Join-Path $scriptDir 'cleanup-C-elevated-v2.ps1'
+        $sysScript = Join-Path $coreDir 'cleanup-system.ps1'
         if (Test-Path -LiteralPath $sysScript) {
             $lastDism = $null
             if (Test-Path -LiteralPath $dismMarker) {
@@ -113,13 +116,14 @@ if (-not $UserOnly -and -not $SkipSystem) {
             $f0 = Get-FreeGB
             $sysArgs = @()
             if (-not $runDism) { $sysArgs += '-SkipDism' }
+            if (-not [string]::IsNullOrWhiteSpace($ExcludeSystemFile)) { $sysArgs += @('-ExcludeIdsFile', $ExcludeSystemFile) }
             $rc = Invoke-PS1 -File $sysScript -Arguments $sysArgs
             $f1 = Get-FreeGB
             $dismText = if ($runDism) { '执行' } else { '跳过' }
             Write-Log ("[系统侧] 完成(exit={0})，DISM={1}（距上次 {2} 天，清理前可用 {3} GB），释放 {4:N3} GB -> 可用 {5} GB" -f $rc, $dismText, $days, $freeNow, ($f1 - $f0), $f1)
-        } else { Write-Log "[系统侧] 找不到 cleanup-C-elevated-v2.ps1，跳过" }
+        } else { Write-Log "[系统侧] 找不到 src/core/cleanup-system.ps1，跳过" }
     } else {
-        Write-Log "[系统侧] 当前非管理员，跳过（完整清理请用启动器『完整清理』或以管理员运行计划任务）"
+        Write-Log "[系统侧] 当前非管理员，跳过（完整清理请通过控制台或启动器授权运行）"
     }
 } else { Write-Log "[系统侧] 按要求跳过" }
 
@@ -127,11 +131,11 @@ $freeEnd = Get-FreeGB
 $dur = [int][math]::Round(((Get-Date) - $started).TotalSeconds, 0)
 Write-Log ("==== 结束 | 可用 {0} GB（净增 {1:N3} GB）| 用时 {2}s ====" -f $freeEnd, ($freeEnd - $freeStart), $dur)
 if ($freeEnd -lt $warnFreeGB) {
-    Write-Log "警告：C 盘可用空间低于 $warnFreeGB GB！请双击『启动C盘清理.cmd』或『打开可视化控制台.cmd』执行完整清理。"
+    Write-Log "警告：C 盘可用空间低于 $warnFreeGB GB！请打开可视化控制台执行完整清理。"
 }
 
-# 3) 自动更新 HTML 仪表盘快照
-$dashBuilder = Join-Path $scriptDir 'build-dashboard.ps1'
+# 3) 自动更新仪表盘快照
+$dashBuilder = Join-Path $coreDir 'build-dashboard.ps1'
 if (Test-Path -LiteralPath $dashBuilder) {
     try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $dashBuilder -Quiet | Out-Null } catch {}
 }

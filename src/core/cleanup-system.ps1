@@ -1,38 +1,42 @@
 ﻿#requires -RunAsAdministrator
 <#
-  C 盘深度清理脚本 v2（管理员）
-  用法（管理员 PowerShell）：
-    powershell -NoProfile -ExecutionPolicy Bypass -File cleanup-C-elevated-v2.ps1
-  选项：
-    -SkipDism           跳过组件库清理（DISM，耗时 10-30 分钟）
-    -KeepWinUpdateCache 跳过 Windows 更新缓存清理
+  C 盘系统侧提权清理脚本（管理员）
+  路径约定：位于 <repo>/src/core/cleanup-system.ps1
+    - 配置：<repo>/config.json
+    - 日志：<repo>/logs/cleanup-system-log.txt
+    - 标记：<repo>/history/dism-last-date.txt
   说明：增量、可重复执行；每步记录释放量，单步失败不中断后续步骤。不涉及休眠设置（hiberfil.sys）。
 #>
 [CmdletBinding()]
 param(
     [switch]$SkipDism,
-    [switch]$KeepWinUpdateCache
+    [switch]$KeepWinUpdateCache,
+    [string]$ExcludeIdsFile = ''
 )
 
 $ErrorActionPreference = 'Continue'
-$scriptDir = $PSScriptRoot
-if ([string]::IsNullOrWhiteSpace($scriptDir)) {
-    try { $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $scriptDir = $null }
+$coreDir = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($coreDir)) {
+    try { $coreDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $coreDir = (Get-Location).Path }
 }
-if ([string]::IsNullOrWhiteSpace($scriptDir)) { $scriptDir = (Get-Location).Path }
+$rootDir = Split-Path -Parent (Split-Path -Parent $coreDir)
+$logsDir = Join-Path $rootDir 'logs'
+$historyDir = Join-Path $rootDir 'history'
+if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
+if (-not (Test-Path -LiteralPath $historyDir)) { New-Item -ItemType Directory -Path $historyDir -Force | Out-Null }
 
 $logMaxKB = 300
-$configPath = Join-Path $scriptDir 'config.json'
+$configPath = Join-Path $rootDir 'config.json'
 if (Test-Path -LiteralPath $configPath) {
     try {
-        $cfg = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $cfg = [System.IO.File]::ReadAllText($configPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
         if ($cfg.thresholds -and $null -ne $cfg.thresholds.logMaxKB -and [int]$cfg.thresholds.logMaxKB -ge 50) {
             $logMaxKB = [int]$cfg.thresholds.logMaxKB
         }
     } catch {}
 }
 
-$logPath = Join-Path $scriptDir 'elevated-cleanup-log-v2.txt'
+$logPath = Join-Path $logsDir 'cleanup-system-log.txt'
 if (Test-Path -LiteralPath $logPath) {
     try {
         if ((Get-Item -LiteralPath $logPath).Length -gt ($logMaxKB * 1KB)) {
@@ -57,7 +61,7 @@ function Get-FreeGB {
 
 function Get-PathGB {
     param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path)) { return 0 }
+    if (-not (Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue)) { return 0 }
     try {
         $s = (Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue |
               Measure-Object -Property Length -Sum).Sum
@@ -74,13 +78,26 @@ if (-not $isAdmin) {
     exit 1
 }
 
-# ---------- 1. Windows 更新缓存 ----------
-if (-not $KeepWinUpdateCache) {
+$excludeIds = @{}
+if (-not [string]::IsNullOrWhiteSpace($ExcludeIdsFile) -and (Test-Path -LiteralPath $ExcludeIdsFile)) {
+    try {
+        $idList = [System.IO.File]::ReadAllText($ExcludeIdsFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($id in @($idList)) {
+            if (-not [string]::IsNullOrWhiteSpace($id)) { $excludeIds[([string]$id).ToLowerInvariant()] = $true }
+        }
+    } catch {}
+}
+function Test-IdSkipped {
+    param([string]$Id)
+    return $excludeIds.ContainsKey($Id.ToLowerInvariant())
+}
+
+# 1. Windows 更新缓存
+if ((-not $KeepWinUpdateCache) -and (-not (Test-IdSkipped 'wu'))) {
     $before = Get-FreeGB
     $dl = 'C:\Windows\SoftwareDistribution\Download'
     Write-Log "[1] 清理 Windows 更新缓存（$(Get-PathGB $dl) GB）..."
     try {
-        # 停服务只为释放文件句柄；bits/dosvc 为按需(Manual)启动，清理后只需确保 wuauserv 恢复
         foreach ($svc in @('wuauserv','bits')) {
             try { Stop-Service -Name $svc -Force -ErrorAction SilentlyContinue } catch {}
         }
@@ -95,29 +112,33 @@ if (-not $KeepWinUpdateCache) {
     } catch { Write-Log "[1] 失败：$($_.Exception.Message)" }
 } else { Write-Log "[1] 跳过 Windows 更新缓存" }
 
-# ---------- 2. 升级日志 / 系统临时 / WER ----------
+# 2. 升级日志 / 系统临时 / WER / 转储
 $before = Get-FreeGB
 Write-Log "[2] 清理 Panther、Windows\Logs、Windows\Temp、WER..."
 $dirs = @(
-    'C:\Windows\Panther',
-    'C:\Windows\Logs',
-    'C:\Windows\Temp',
-    'C:\ProgramData\Microsoft\Windows\WER\ReportArchive',
-    'C:\ProgramData\Microsoft\Windows\WER\ReportQueue',
-    'C:\ProgramData\Microsoft\Windows\WER\Temp',
-    'C:\Windows\LiveKernelReports',
-    'C:\Windows\Minidump'
+    @{ id = 'panther';     path = 'C:\Windows\Panther' },
+    @{ id = 'logs';        path = 'C:\Windows\Logs' },
+    @{ id = 'wintemp';     path = 'C:\Windows\Temp' },
+    @{ id = 'wer_archive'; path = 'C:\ProgramData\Microsoft\Windows\WER\ReportArchive' },
+    @{ id = 'wer_queue';   path = 'C:\ProgramData\Microsoft\Windows\WER\ReportQueue' },
+    @{ id = 'wer_temp';    path = 'C:\ProgramData\Microsoft\Windows\WER\Temp' },
+    @{ id = 'livekernel';  path = 'C:\Windows\LiveKernelReports' },
+    @{ id = 'minidump';    path = 'C:\Windows\Minidump' }
 )
 foreach ($d in $dirs) {
-    if (Test-Path -LiteralPath $d) {
-        Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue |
+    if (Test-IdSkipped $d.id) { Write-Log "[2] 跳过 $($d.path)（本次已取消勾选）"; continue }
+    if (Test-Path -LiteralPath $d.path) {
+        Get-ChildItem -LiteralPath $d.path -Force -ErrorAction SilentlyContinue |
             Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 Write-Log "[2] 完成，可用 $(Get-FreeGB) GB（本次释放 $([math]::Round((Get-FreeGB) - $before, 3)) GB）"
 
-# ---------- 3. 回收站（彻底清空所有 SID 目录） ----------
+# 3. 回收站（所有 SID 目录）
 $before = Get-FreeGB
+if (Test-IdSkipped 'recycle') {
+    Write-Log "[3] 跳过回收站（本次已取消勾选）"
+} else {
 Write-Log "[3] 清空回收站..."
 try { Clear-RecycleBin -Force -DriveLetter C -ErrorAction SilentlyContinue } catch {}
 try {
@@ -129,10 +150,18 @@ try {
     }
 } catch { Write-Log "    回收站删除异常：$($_.Exception.Message)" }
 Write-Log "[3] 完成，回收站剩余 $(Get-PathGB 'C:\$Recycle.Bin') GB；可用 $(Get-FreeGB) GB（本次释放 $([math]::Round((Get-FreeGB) - $before, 3)) GB）"
+}
 
-# ---------- 4. 升级残留 ----------
+# 4. 升级残留
 $before = Get-FreeGB
-foreach ($p in @('C:\$WINDOWS.~BT','C:\$WINDOWS.~WS','C:\$WinREAgent','C:\Windows.old')) {
+foreach ($entry in @(
+    @{ id = 'bt';          path = 'C:\$WINDOWS.~BT' },
+    @{ id = 'ws';          path = 'C:\$WINDOWS.~WS' },
+    @{ id = 'winre';       path = 'C:\$WinREAgent' },
+    @{ id = 'windows_old'; path = 'C:\Windows.old' }
+)) {
+    $p = $entry.path
+    if (Test-IdSkipped $entry.id) { Write-Log "[4] 跳过 $p（本次已取消勾选）"; continue }
     if (Test-Path -LiteralPath $p) {
         Write-Log "[4] 删除升级残留 $p（$(Get-PathGB $p) GB）..."
         try {
@@ -144,17 +173,21 @@ foreach ($p in @('C:\$WINDOWS.~BT','C:\$WINDOWS.~WS','C:\$WinREAgent','C:\Window
 }
 Write-Log "[4] 完成，可用 $(Get-FreeGB) GB（本次释放 $([math]::Round((Get-FreeGB) - $before, 3)) GB）"
 
-# ---------- 5. 传递优化缓存 ----------
+# 5. 传递优化缓存
 $before = Get-FreeGB
+if (Test-IdSkipped 'do') {
+    Write-Log "[5] 跳过传递优化缓存（本次已取消勾选）"
+} else {
 try {
     if (Get-Command Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue) {
         Delete-DeliveryOptimizationCache -Force -ErrorAction SilentlyContinue
     }
 } catch {}
 Write-Log "[5] 传递优化缓存已处理，可用 $(Get-FreeGB) GB（本次释放 $([math]::Round((Get-FreeGB) - $before, 3)) GB）"
+}
 
-# ---------- 6. 组件库清理（WinSxS）----------
-if (-not $SkipDism) {
+# 6. 组件库清理（WinSxS）
+if ((-not $SkipDism) -and (-not (Test-IdSkipped 'dism'))) {
     $before = Get-FreeGB
     Write-Log "[6] DISM 分析组件库（AnalyzeComponentStore）..."
     try {
@@ -176,17 +209,17 @@ if (-not $SkipDism) {
             }
         }
         Write-Log "[6] DISM 完成，可用 $(Get-FreeGB) GB（本次释放 $([math]::Round((Get-FreeGB) - $before, 3)) GB）"
-        try { Set-Content -LiteralPath (Join-Path $scriptDir 'dism-last-date.txt') -Value (Get-Date -Format 'yyyy-MM-dd') -Encoding ASCII } catch {}
+        try { Set-Content -LiteralPath (Join-Path $historyDir 'dism-last-date.txt') -Value (Get-Date -Format 'yyyy-MM-dd') -Encoding ASCII } catch {}
     } catch { Write-Log "[6] DISM 失败：$($_.Exception.Message)" }
 } else { Write-Log "[6] 跳过 DISM" }
 
-# ---------- 7. 收尾：Windows\Temp 二次清理 ----------
+# 7. 收尾
 $before = Get-FreeGB
-if (Test-Path -LiteralPath 'C:\Windows\Temp') {
+if ((-not (Test-IdSkipped 'wintemp')) -and (Test-Path -LiteralPath 'C:\Windows\Temp')) {
     Get-ChildItem -LiteralPath 'C:\Windows\Temp' -Force -ErrorAction SilentlyContinue |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
-if (Test-Path -LiteralPath 'C:\Windows\SoftwareDistribution\Download') {
+if ((-not $KeepWinUpdateCache) -and (-not (Test-IdSkipped 'wu')) -and (Test-Path -LiteralPath 'C:\Windows\SoftwareDistribution\Download')) {
     Get-ChildItem -LiteralPath 'C:\Windows\SoftwareDistribution\Download' -Force -ErrorAction SilentlyContinue |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }

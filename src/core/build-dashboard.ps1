@@ -1,10 +1,7 @@
 ﻿#requires -Version 5.1
 <#
-  生成 HTML 仪表盘快照数据 dashboard-data.js（供 file:// 静态查看）
-  并同时提供系统侧将清理目标的只读预览列表（不删除任何文件）。
-  用法：
-    powershell -NoProfile -ExecutionPolicy Bypass -File build-dashboard.ps1
-    powershell ... -File build-dashboard.ps1 -Quiet
+  生成 HTML 仪表盘快照数据 <repo>/src/ui/dashboard-data.js
+  路径约定：位于 <repo>/src/core/build-dashboard.ps1
 #>
 [CmdletBinding()]
 param(
@@ -13,13 +10,20 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$scriptDir = $PSScriptRoot
-if ([string]::IsNullOrWhiteSpace($scriptDir)) {
-    try { $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $scriptDir = (Get-Location).Path }
+$coreDir = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($coreDir)) {
+    try { $coreDir = Split-Path -Parent $MyInvocation.MyCommand.Path } catch { $coreDir = (Get-Location).Path }
 }
+$rootDir = Split-Path -Parent (Split-Path -Parent $coreDir)
+$uiDir = Join-Path $rootDir 'src\ui'
+$logsDir = Join-Path $rootDir 'logs'
+$historyDir = Join-Path $rootDir 'history'
+if (-not (Test-Path -LiteralPath $uiDir)) { New-Item -ItemType Directory -Path $uiDir -Force | Out-Null }
+if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
+if (-not (Test-Path -LiteralPath $historyDir)) { New-Item -ItemType Directory -Path $historyDir -Force | Out-Null }
 
 # 1. 读取配置
-$configPath = Join-Path $scriptDir 'config.json'
+$configPath = Join-Path $rootDir 'config.json'
 $cfg = [ordered]@{
     version    = 1
     task       = [ordered]@{ path = '\C-Cleanup\'; name = 'C盘定期清理'; enabled = $true; frequency = 'Weekly'; dayOfWeek = 'Sunday'; time = '20:00' }
@@ -39,7 +43,7 @@ if (Test-Path -LiteralPath $configPath) {
     } catch {}
 }
 
-# 2. 实时磁盘信息（纯 .NET，不依赖 CIM）
+# 2. 实时磁盘信息
 $totalGB = 100.0; $freeGB = 0.0; $usedGB = 0.0; $freePct = 0.0; $usedPct = 0.0
 try {
     $di = [System.IO.DriveInfo]::new('C')
@@ -120,7 +124,7 @@ try {
 }
 
 # 4. DISM 节流状态
-$dismMarker = Join-Path $scriptDir 'dism-last-date.txt'
+$dismMarker = Join-Path $historyDir 'dism-last-date.txt'
 $dismLastDate = ''
 $dismDaysAgo = $null
 $dismNextInDays = $null
@@ -149,7 +153,7 @@ $dismReason = if ($freeGB -lt $dismThresholdGB) {
     "跳过（距上次 $dismDaysAgo 天，且可用 ≥ $dismThresholdGB GB）"
 }
 
-# 5. 只读生成「系统侧将会清理的清单」（供完整清理前清晰确认）
+# 5. 只读生成系统侧预览目标清单
 function Get-DirGBSafe {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue)) { return @{ exists = $false; sizeGB = 0.0; note = '当前不存在' } }
@@ -159,7 +163,6 @@ function Get-DirGBSafe {
         foreach ($f in $items) { $sum += $f.Length }
         return @{ exists = $true; sizeGB = [math]::Round($sum / 1GB, 3); note = '只清内容，保留目录' }
     } catch {
-        # 部分系统目录非管理员不可读
         try {
             $s = (Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
             if ($null -eq $s) { $s = 0 }
@@ -171,52 +174,41 @@ function Get-DirGBSafe {
 }
 
 $sysDefs = @(
-    @{ label = 'Windows 更新下载缓存'; path = 'C:\Windows\SoftwareDistribution\Download'; kind = '目录内容' },
-    @{ label = '系统升级日志 Panther'; path = 'C:\Windows\Panther'; kind = '目录内容' },
-    @{ label = 'Windows 系统日志 Logs'; path = 'C:\Windows\Logs'; kind = '目录内容' },
-    @{ label = '系统临时目录 Temp'; path = 'C:\Windows\Temp'; kind = '目录内容' },
-    @{ label = '错误报告 WER 归档'; path = 'C:\ProgramData\Microsoft\Windows\WER\ReportArchive'; kind = '目录内容' },
-    @{ label = '错误报告 WER 队列'; path = 'C:\ProgramData\Microsoft\Windows\WER\ReportQueue'; kind = '目录内容' },
-    @{ label = '内核实时转储'; path = 'C:\Windows\LiveKernelReports'; kind = '目录内容' },
-    @{ label = '蓝屏小转储 Minidump'; path = 'C:\Windows\Minidump'; kind = '目录内容' },
-    @{ label = '回收站（全部 SID）'; path = 'C:\$Recycle.Bin'; kind = '清空内容' },
-    @{ label = '升级残留 $WINDOWS.~BT'; path = 'C:\$WINDOWS.~BT'; kind = '整目录' },
-    @{ label = '升级残留 $WinREAgent'; path = 'C:\$WinREAgent'; kind = '整目录' },
-    @{ label = '升级残留 Windows.old'; path = 'C:\Windows.old'; kind = '整目录' }
+    @{ id = 'wu';          label = 'Windows 更新下载缓存'; path = 'C:\Windows\SoftwareDistribution\Download'; kind = '目录内容' },
+    @{ id = 'panther';     label = '系统升级日志 Panther'; path = 'C:\Windows\Panther'; kind = '目录内容' },
+    @{ id = 'logs';        label = 'Windows 系统日志 Logs'; path = 'C:\Windows\Logs'; kind = '目录内容' },
+    @{ id = 'wintemp';     label = '系统临时目录 Temp'; path = 'C:\Windows\Temp'; kind = '目录内容' },
+    @{ id = 'wer_archive'; label = '错误报告 WER 归档'; path = 'C:\ProgramData\Microsoft\Windows\WER\ReportArchive'; kind = '目录内容' },
+    @{ id = 'wer_queue';   label = '错误报告 WER 队列'; path = 'C:\ProgramData\Microsoft\Windows\WER\ReportQueue'; kind = '目录内容' },
+    @{ id = 'livekernel';  label = '内核实时转储'; path = 'C:\Windows\LiveKernelReports'; kind = '目录内容' },
+    @{ id = 'minidump';    label = '蓝屏小转储 Minidump'; path = 'C:\Windows\Minidump'; kind = '目录内容' },
+    @{ id = 'recycle';     label = '回收站（全部 SID）'; path = 'C:\$Recycle.Bin'; kind = '清空内容' },
+    @{ id = 'bt';          label = '升级残留 $WINDOWS.~BT'; path = 'C:\$WINDOWS.~BT'; kind = '整目录' },
+    @{ id = 'winre';       label = '升级残留 $WinREAgent'; path = 'C:\$WinREAgent'; kind = '整目录' },
+    @{ id = 'windows_old'; label = '升级残留 Windows.old'; path = 'C:\Windows.old'; kind = '整目录' }
 )
 $systemTargets = New-Object System.Collections.Generic.List[object]
 foreach ($sd in $sysDefs) {
     $m = Get-DirGBSafe $sd.path
     if (-not $m.exists -and $sd.path -match '\$WINDOWS|\$WinRE|Windows\.old') { continue }
     $systemTargets.Add([pscustomobject]@{
-        label  = [string]$sd.label
-        path   = [string]$sd.path
-        kind   = [string]$sd.kind
-        exists = [bool]$m.exists
-        sizeGB = [double]$m.sizeGB
-        note   = [string]$m.note
+        id = [string]$sd.id; label = [string]$sd.label; path = [string]$sd.path; kind = [string]$sd.kind
+        exists = [bool]$m.exists; sizeGB = [double]$m.sizeGB; note = [string]$m.note
     })
 }
 $systemTargets.Add([pscustomobject]@{
-    label  = '传递优化缓存'
-    path   = 'Delete-DeliveryOptimizationCache'
-    kind   = '系统命令'
-    exists = $true
-    sizeGB = -1.0
-    note   = '提权后调用系统命令清理'
+    id = 'do'; label = '传递优化缓存'; path = 'Delete-DeliveryOptimizationCache'; kind = '系统命令'
+    exists = $true; sizeGB = -1.0; note = '提权后调用系统命令清理'
 })
 $systemTargets.Add([pscustomobject]@{
-    label  = 'DISM 组件库清理 (WinSxS)'
-    path   = 'dism.exe /StartComponentCleanup /ResetBase'
-    kind   = $(if ($willRunNext) { '本次会执行' } else { '本次跳过' })
-    exists = $willRunNext
-    sizeGB = -1.0
-    note   = [string]$dismReason
+    id = 'dism'; label = 'DISM 组件库清理 (WinSxS)'; path = 'dism.exe /StartComponentCleanup /ResetBase'
+    kind = $(if ($willRunNext) { '本次会执行' } else { '本次跳过' })
+    exists = $willRunNext; sizeGB = -1.0; note = [string]$dismReason
 })
 
-# 6. 解析 periodic-cleanup-log.txt 历史记录
+# 6. 解析 logs/periodic-cleanup-log.txt
 $runs = New-Object System.Collections.Generic.List[object]
-$periodicLogPath = Join-Path $scriptDir 'periodic-cleanup-log.txt'
+$periodicLogPath = Join-Path $logsDir 'periodic-cleanup-log.txt'
 if (Test-Path -LiteralPath $periodicLogPath) {
     try {
         $lines = [System.IO.File]::ReadAllLines($periodicLogPath, [System.Text.Encoding]::UTF8)
@@ -224,33 +216,20 @@ if (Test-Path -LiteralPath $periodicLogPath) {
         foreach ($line in $lines) {
             if ($line -match '^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+==== 定期清理开始 \| 可用 ([\d\.]+) GB \| 管理员=(\w+)') {
                 $cur = [ordered]@{
-                    startTime  = [string]$matches[1]
-                    endTime    = [string]$matches[1]
-                    freeBefore = [double]$matches[2]
-                    freeAfter  = [double]$matches[2]
-                    netFreedGB = 0.0
-                    userFreed  = 0.0
-                    sysFreed   = 0.0
-                    userExit   = $null
-                    sysExit    = $null
-                    dism       = '跳过'
-                    isAdmin    = ($matches[3] -eq 'True')
-                    durationS  = 0
+                    startTime = [string]$matches[1]; endTime = [string]$matches[1]
+                    freeBefore = [double]$matches[2]; freeAfter = [double]$matches[2]
+                    netFreedGB = 0.0; userFreed = 0.0; sysFreed = 0.0
+                    userExit = $null; sysExit = $null; dism = '跳过'
+                    isAdmin = ($matches[3] -eq 'True'); durationS = 0
                 }
             } elseif ($cur -and $line -match '\[用户侧\] 完成\(exit=(-?\d+)\)，释放 ([\d\.\-]+) GB') {
-                $cur.userExit = [int]$matches[1]
-                $cur.userFreed = [double]$matches[2]
+                $cur.userExit = [int]$matches[1]; $cur.userFreed = [double]$matches[2]
             } elseif ($cur -and $line -match '\[系统侧\] 完成\(exit=(-?\d+)\)，DISM=([^（\s]+).*释放 ([\d\.\-]+) GB') {
-                $cur.sysExit = [int]$matches[1]
-                $cur.dism = [string]$matches[2]
-                $cur.sysFreed = [double]$matches[3]
+                $cur.sysExit = [int]$matches[1]; $cur.dism = [string]$matches[2]; $cur.sysFreed = [double]$matches[3]
             } elseif ($cur -and $line -match '^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+==== 结束 \| 可用 ([\d\.]+) GB（净增 ([\d\.\-]+) GB）\| 用时 (\d+)s') {
-                $cur.endTime = [string]$matches[1]
-                $cur.freeAfter = [double]$matches[2]
-                $cur.netFreedGB = [double]$matches[3]
-                $cur.durationS = [int]$matches[4]
-                $runs.Add([pscustomobject]$cur)
-                $cur = $null
+                $cur.endTime = [string]$matches[1]; $cur.freeAfter = [double]$matches[2]
+                $cur.netFreedGB = [double]$matches[3]; $cur.durationS = [int]$matches[4]
+                $runs.Add([pscustomobject]$cur); $cur = $null
             }
         }
     } catch {}
@@ -261,28 +240,20 @@ $trend = New-Object System.Collections.Generic.List[object]
 foreach ($r in $runs) {
     $short = if ($r.endTime.Length -ge 16) { $r.endTime.Substring(5, 11) } else { $r.endTime }
     $trend.Add([pscustomobject]@{
-        label   = $short
-        date    = $r.endTime
-        freeGB  = $r.freeAfter
-        freedGB = $r.netFreedGB
-        note    = "定期运行（DISM=$($r.dism)，$($r.durationS)s）"
-        kind    = 'run'
+        label = $short; date = $r.endTime; freeGB = $r.freeAfter
+        freedGB = $r.netFreedGB; note = "定期运行（DISM=$($r.dism)，$($r.durationS)s）"; kind = 'run'
     })
 }
 $trend.Add([pscustomobject]@{
-    label   = '当前'
-    date    = (Get-Date -Format 'yyyy-MM-dd HH:mm')
-    freeGB  = $freeGB
-    freedGB = 0
-    note    = '实时磁盘可用空间'
-    kind    = 'now'
+    label = '当前'; date = (Get-Date -Format 'yyyy-MM-dd HH:mm'); freeGB = $freeGB
+    freedGB = 0; note = '实时磁盘可用空间'; kind = 'now'
 })
 
-# 8. 读取最近结构化运行 / 预览数据
+# 8. 读取 history/ 最近结构化快照
 $lastUserRun = $null
 $lastDryRun = $null
-$urPath = Join-Path $scriptDir 'last-user-run.json'
-$drPath = Join-Path $scriptDir 'last-dryrun.json'
+$urPath = Join-Path $historyDir 'last-user-run.json'
+$drPath = Join-Path $historyDir 'last-dryrun.json'
 if (Test-Path -LiteralPath $urPath) {
     try { $lastUserRun = [System.IO.File]::ReadAllText($urPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch {}
 }
@@ -291,25 +262,15 @@ if (Test-Path -LiteralPath $drPath) {
 }
 
 $categoryLabels = [ordered]@{
-    temp     = '临时与转储'
-    pkg      = '包管理器缓存'
-    edge     = 'Edge 缓存'
-    chrome   = 'Chrome 缓存'
-    jianying = '剪映日志/缓存'
-    doubao   = '豆包运行时'
-    lark     = '飞书缓存/沙箱'
-    wechat   = '微信/企微'
-    dreamina = '即梦更新/缓存'
-    editors  = '编辑器缓存'
-    updaters = '应用更新器'
-    packages = 'UWP 缓存'
-    recycle  = '回收站'
-    other    = '其他日志/包'
+    temp = '临时与转储'; pkg = '包管理器缓存'; edge = 'Edge 缓存'; chrome = 'Chrome 缓存'
+    jianying = '剪映日志/缓存'; doubao = '豆包运行时'; lark = '飞书缓存/沙箱'; wechat = '微信/企微'
+    dreamina = '即梦更新/缓存'; editors = '编辑器缓存'; updaters = '应用更新器'; packages = 'UWP 缓存'
+    recycle = '回收站'; other = '其他日志/包'
 }
 
 function Read-TailLines {
     param([string]$File, [int]$Count = 60)
-    $p = Join-Path $scriptDir $File
+    $p = Join-Path $logsDir $File
     if (-not (Test-Path -LiteralPath $p -ErrorAction SilentlyContinue)) { return @() }
     try {
         $all = [System.IO.File]::ReadAllLines($p, [System.Text.Encoding]::UTF8)
@@ -322,50 +283,50 @@ function Read-TailLines {
 }
 
 $logPeriodic = @(Read-TailLines 'periodic-cleanup-log.txt' 60)
-$logUser     = @(Read-TailLines 'cleanup-C-user-log.txt' 60)
-$logSystem   = @(Read-TailLines 'elevated-cleanup-log-v2.txt' 60)
+$logUser     = @(Read-TailLines 'cleanup-user-log.txt' 60)
+$logSystem   = @(Read-TailLines 'cleanup-system-log.txt' 60)
+
+$readmePath = Join-Path $rootDir 'README.md'
+$readmeText = ''
+if (Test-Path -LiteralPath $readmePath) {
+    try { $readmeText = [System.IO.File]::ReadAllText($readmePath, [System.Text.Encoding]::UTF8) } catch {}
+}
 
 $payload = [ordered]@{
-    generatedAt     = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
-    host            = $env:COMPUTERNAME
-    user            = $env:USERNAME
-    scriptDir       = $scriptDir
-    disk            = [ordered]@{
-        drive   = 'C:'
-        totalGB = $totalGB
-        usedGB  = $usedGB
-        freeGB  = $freeGB
-        usedPct = $usedPct
-        freePct = $freePct
-        health  = $health
+    generatedAt    = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    host           = $env:COMPUTERNAME
+    user           = $env:USERNAME
+    rootDir        = $rootDir
+    meta           = [ordered]@{
+        name      = 'C2Cleaning'
+        version   = '1.2.0'
+        repoUrl   = 'https://github.com/Can-Guo/C2Cleaning'
+        copyright = '© 2026 Can-Guo'
     }
-    task            = $taskInfo
-    dism            = [ordered]@{
-        lastDate    = $dismLastDate
-        daysAgo     = $dismDaysAgo
-        everyDays   = $dismEveryDays
-        thresholdGB = $dismThresholdGB
-        nextInDays  = $dismNextInDays
-        willRunNext = $willRunNext
-        reason      = $dismReason
+    readme         = $readmeText
+    disk           = [ordered]@{
+        drive = 'C:'; totalGB = $totalGB; usedGB = $usedGB; freeGB = $freeGB
+        usedPct = $usedPct; freePct = $freePct; health = $health
     }
-    config          = $cfg
-    categoryLabels  = $categoryLabels
-    runs            = $runs.ToArray()
-    trend           = $trend.ToArray()
-    lastUserRun     = $lastUserRun
-    lastDryRun      = $lastDryRun
-    systemTargets   = $systemTargets.ToArray()
-    logs            = [ordered]@{
-        periodic = $logPeriodic
-        user     = $logUser
-        system   = $logSystem
+    task           = $taskInfo
+    dism           = [ordered]@{
+        lastDate = $dismLastDate; daysAgo = $dismDaysAgo; everyDays = $dismEveryDays
+        thresholdGB = $dismThresholdGB; nextInDays = $dismNextInDays
+        willRunNext = $willRunNext; reason = $dismReason
     }
+    config         = $cfg
+    categoryLabels = $categoryLabels
+    runs           = $runs.ToArray()
+    trend          = $trend.ToArray()
+    lastUserRun    = $lastUserRun
+    lastDryRun     = $lastDryRun
+    systemTargets  = $systemTargets.ToArray()
+    logs           = [ordered]@{ periodic = $logPeriodic; user = $logUser; system = $logSystem }
 }
 
 $json = $payload | ConvertTo-Json -Depth 7 -Compress
 $jsContent = "window.__CLEANUP_DATA__ = $json;`r`n"
-$outPath = Join-Path $scriptDir 'dashboard-data.js'
+$outPath = Join-Path $uiDir 'dashboard-data.js'
 [System.IO.File]::WriteAllText($outPath, $jsContent, [System.Text.UTF8Encoding]::new($false))
 
 if (-not $Quiet) {
