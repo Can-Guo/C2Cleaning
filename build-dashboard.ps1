@@ -256,12 +256,8 @@ if (Test-Path -LiteralPath $periodicLogPath) {
     } catch {}
 }
 
-# 7. 趋势数据点
+# 7. 趋势数据点（仅基于本机实际运行日志与当前实时空间，不预置历史数据）
 $trend = New-Object System.Collections.Generic.List[object]
-$trend.Add([pscustomobject]@{ label = '10-27 前'; date = '2026-10-27 02:21'; freeGB = 1.45;  freedGB = 0;     note = '第 1 轮起始'; kind = 'milestone' })
-$trend.Add([pscustomobject]@{ label = '10-27 后'; date = '2026-10-27 02:32'; freeGB = 35.35; freedGB = 33.90; note = '关休眠/WU/uv/转储'; kind = 'milestone' })
-$trend.Add([pscustomobject]@{ label = '12-23 前'; date = '2026-12-23 22:30'; freeGB = 4.10;  freedGB = 0;     note = '第 2 轮起始（回落）'; kind = 'milestone' })
-$trend.Add([pscustomobject]@{ label = '12-23 后'; date = '2026-12-23 22:55'; freeGB = 33.83; freedGB = 29.73; note = 'AppData/WU/DISM'; kind = 'milestone' })
 foreach ($r in $runs) {
     $short = if ($r.endTime.Length -ge 16) { $r.endTime.Substring(5, 11) } else { $r.endTime }
     $trend.Add([pscustomobject]@{
@@ -310,19 +306,6 @@ $categoryLabels = [ordered]@{
     recycle  = '回收站'
     other    = '其他日志/包'
 }
-
-$round2Breakdown = @(
-    [pscustomobject]@{ name = '飞书 SW/沙箱/更新'; gb = 8.54 },
-    [pscustomobject]@{ name = '剪映日志与安装包'; gb = 6.20 },
-    [pscustomobject]@{ name = 'DISM 组件库'; gb = 2.70 },
-    [pscustomobject]@{ name = '各应用更新器'; gb = 2.50 },
-    [pscustomobject]@{ name = 'Edge 缓存'; gb = 2.40 },
-    [pscustomobject]@{ name = 'Windows 更新/日志/回收站'; gb = 2.23 },
-    [pscustomobject]@{ name = '豆包沙箱/热更新'; gb = 1.74 },
-    [pscustomobject]@{ name = '即梦/编辑器/其他'; gb = 1.70 },
-    [pscustomobject]@{ name = '微信/企微日志缓存'; gb = 1.24 },
-    [pscustomobject]@{ name = 'Chrome 缓存'; gb = 0.39 }
-)
 
 function Read-TailLines {
     param([string]$File, [int]$Count = 60)
@@ -373,7 +356,6 @@ $payload = [ordered]@{
     lastUserRun     = $lastUserRun
     lastDryRun      = $lastDryRun
     systemTargets   = $systemTargets.ToArray()
-    round2Breakdown = $round2Breakdown
     logs            = [ordered]@{
         periodic = $logPeriodic
         user     = $logUser

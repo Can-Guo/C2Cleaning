@@ -6,7 +6,7 @@
   选项：
     -SkipDism           跳过组件库清理（DISM，耗时 10-30 分钟）
     -KeepWinUpdateCache 跳过 Windows 更新缓存清理
-  说明：增量、可重复执行；每步记录释放量，单步失败不中断后续步骤。不涉及休眠（本机已关闭）。
+  说明：增量、可重复执行；每步记录释放量，单步失败不中断后续步骤。不涉及休眠设置（hiberfil.sys）。
 #>
 [CmdletBinding()]
 param(

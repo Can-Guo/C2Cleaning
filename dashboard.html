@@ -661,10 +661,10 @@ function drawBreakdown(d){
     $('bkTitle').textContent=src===d.lastDryRun?'预览可清理构成':'上次释放构成';
     $('bkSub').textContent=`${(src.timestamp||'').slice(5,16)} · ${fmtSz(src.totalGB)}`;
   }else{
-    rows=d.round2Breakdown||[];$('bkTitle').textContent='第二轮释放构成（参考）';$('bkSub').textContent='合计约 29.7 GB';
+    $('bkTitle').textContent='空间释放构成';$('bkSub').textContent='尚无扫描或清理记录';
   }
   const mx=Math.max(.01,...rows.map(r=>r.gb));
-  $('bkList').innerHTML=rows.length?rows.map(r=>`<div class="bar-row"><div class="bar-row-h"><span>${esc(r.name)}</span><strong>${fmtSz(r.gb)}</strong></div><div class="bar-bg"><div class="bar-fg" style="width:${(r.gb/mx*100).toFixed(1)}%"></div></div></div>`).join(''):'<div style="color:var(--muted);font-size:13px">暂无可清理项</div>';
+  $('bkList').innerHTML=rows.length?rows.map(r=>`<div class="bar-row"><div class="bar-row-h"><span>${esc(r.name)}</span><strong>${fmtSz(r.gb)}</strong></div><div class="bar-bg"><div class="bar-fg" style="width:${(r.gb/mx*100).toFixed(1)}%"></div></div></div>`).join(''):'<div style="color:var(--muted);font-size:13px;padding:10px 0">暂无记录，点击「预览扫描」或执行一次清理后自动显示构成。</div>';
 }
 
 function drawManifest(d){
