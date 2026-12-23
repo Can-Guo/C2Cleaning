@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="zh-CN" data-accent="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C 盘清理控制台</title>
+<style>
+:root{
+  --bg:#ffffff;--bg-alt:#f5f5f7;--card:#ffffff;--card-alt:#f5f5f7;
+  --text:#1d1d1f;--text-strong:#000000;--muted:#6e6e73;
+  --line:rgba(0,0,0,.08);--nav-bg:rgba(255,255,255,.82);
+  --shadow:0 4px 20px rgba(0,0,0,.05);--shadow-lg:0 16px 40px rgba(0,0,0,.1);
+  --tab-on-bg:#000000;--tab-on-fg:#ffffff;
+  --ok:#34c759;--ok-text:#1f8a3d;--ok-soft:rgba(52,199,89,.11);
+  --warn:#ff9500;--warn-text:#b26a00;--warn-soft:rgba(255,149,0,.12);
+  --bad:#ff3b30;--bad-soft:rgba(255,59,48,.10);
+  --accent:#0071e3;--accent-h:#0077ed;--accent-fg:#0071e3;--accent-soft:rgba(0,113,227,.10);--accent-glow:rgba(0,113,227,.28);
+  --ease:cubic-bezier(.25,.1,.25,1);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Microsoft YaHei","Helvetica Neue",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+[data-accent="purple"]{--accent:#8944ab;--accent-h:#763696;--accent-fg:#8944ab;--accent-soft:rgba(175,82,222,.11);--accent-glow:rgba(175,82,222,.30)}
+[data-accent="green"]{--accent:#248a3d;--accent-h:#1e7634;--accent-fg:#1f8a3d;--accent-soft:rgba(52,199,89,.12);--accent-glow:rgba(52,199,89,.28)}
+[data-theme="dark"]{
+  --bg:#000000;--bg-alt:#0d0d0f;--card:#1c1c1e;--card-alt:#2c2c2e;
+  --text:#f5f5f7;--text-strong:#ffffff;--muted:#8e8e93;
+  --line:rgba(255,255,255,.10);--nav-bg:rgba(20,20,22,.82);
+  --shadow:0 4px 20px rgba(0,0,0,.35);--shadow-lg:0 20px 48px rgba(0,0,0,.55);
+  --tab-on-bg:#ffffff;--tab-on-fg:#000000;
+  --ok-text:#30d158;--warn-text:#ff9f0a;
+  --accent:#0a84ff;--accent-h:#409cff;--accent-fg:#409cff;--accent-soft:rgba(10,132,255,.16);
+}
+[data-theme="dark"][data-accent="purple"]{--accent:#bf5af2;--accent-h:#d082f7;--accent-fg:#d082f7;--accent-soft:rgba(191,90,242,.18)}
+[data-theme="dark"][data-accent="green"]{--accent:#30d158;--accent-h:#4de070;--accent-fg:#30d158;--accent-soft:rgba(48,209,88,.18)}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;transition:background .25s var(--ease),color .25s var(--ease)}
+
+/* Frosted sticky header */
+.topbar{
+  position:sticky;top:0;z-index:40;height:52px;
+  background:var(--nav-bg);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  border-bottom:1px solid var(--line);
+}
+.topbar-in{max-width:980px;height:100%;margin:0 auto;padding:0 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-dot{width:26px;height:26px;border-radius:8px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;flex:none;box-shadow:0 4px 12px var(--accent-glow);transition:background .25s var(--ease)}
+.brand-title{font-size:14px;font-weight:600;color:var(--text-strong);letter-spacing:-.015em;white-space:nowrap}
+.mode-tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-fg);white-space:nowrap}
+.mode-tag.static{background:var(--warn-soft);color:var(--warn-text)}
+
+.top-tools{display:flex;align-items:center;gap:10px}
+.swatches{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:999px;background:var(--card-alt)}
+.sw{width:14px;height:14px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;transition:transform .18s var(--ease),border-color .18s}
+.sw:hover{transform:scale(1.15)}
+.sw.active{border-color:var(--text-strong);transform:scale(1.1)}
+.sw[data-c="purple"]{background:#af52de}
+.sw[data-c="blue"]{background:#0071e3}
+.sw[data-c="green"]{background:#34c759}
+
+.icon-btn{
+  border:none;background:transparent;color:var(--muted);width:30px;height:30px;border-radius:999px;
+  cursor:pointer;display:grid;place-items:center;font-size:14px;transition:background .2s var(--ease),color .2s;
+}
+.icon-btn:hover:not(:disabled){background:var(--card-alt);color:var(--text-strong)}
+.icon-btn:disabled{opacity:.4;cursor:not-allowed}
+
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 64px}
+.hero-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-fg);margin-bottom:4px}
+h1{margin:0;font-size:clamp(28px,4.5vw,38px);font-weight:600;letter-spacing:-.03em;line-height:1.08;color:var(--text-strong)}
+.lead{font-size:13px;color:var(--muted);margin-top:6px}
+
+.notice{
+  display:none;align-items:center;justify-content:space-between;gap:12px;
+  background:var(--warn-soft);color:var(--warn-text);
+  border-radius:16px;padding:11px 16px;font-size:12.5px;margin-bottom:18px;
+}
+.notice.show{display:flex;flex-wrap:wrap}
+
+/* Bento Hero */
+.bento{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;margin-bottom:22px}
+@media(max-width:820px){.bento{grid-template-columns:1fr}}
+.card{background:var(--card-alt);border-radius:24px;padding:24px;transition:box-shadow .3s var(--ease),transform .3s var(--ease)}
+.card.elevated{background:var(--card);box-shadow:var(--shadow);border:1px solid var(--line)}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+.card-head h2{margin:0;font-size:15px;font-weight:600;color:var(--text-strong);letter-spacing:-.015em}
+.card-head small{font-size:12px;color:var(--muted)}
+
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.badge.ok{background:var(--ok-soft);color:var(--ok-text)}
+.badge.warn{background:var(--warn-soft);color:var(--warn-text)}
+.badge.bad{background:var(--bad-soft);color:var(--bad)}
+.badge.accent{background:var(--accent-soft);color:var(--accent-fg)}
+.badge.neutral{background:var(--card);color:var(--muted);border:1px solid var(--line)}
+
+.disk-flex{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.ring{position:relative;width:132px;height:132px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring-val{font-size:30px;font-weight:600;letter-spacing:-.03em;color:var(--text-strong);line-height:1}
+.ring-unit{font-size:11px;color:var(--muted);margin-top:4px}
+.disk-meta{flex:1;min-width:190px}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:4px 0}
+.kv span{color:var(--muted)}
+.kv strong{color:var(--text-strong);font-weight:600;font-variant-numeric:tabular-nums}
+.meter{height:6px;border-radius:999px;background:rgba(120,120,128,.16);overflow:hidden;margin:10px 0 8px}
+.meter-fill{height:100%;border-radius:999px;background:var(--accent);transition:width .5s var(--ease),background .3s}
+
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.btn{
+  border:none;border-radius:999px;padding:8px 16px;font-family:inherit;font-size:12.5px;font-weight:500;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+  background:var(--card);color:var(--text-strong);box-shadow:0 1px 4px rgba(0,0,0,.06);
+  transition:transform .2s var(--ease),background .2s var(--ease),box-shadow .2s var(--ease),opacity .2s;
+}
+.btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.08)}
+.btn:active:not(:disabled){transform:scale(.96)}
+.btn:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:0 4px 12px var(--accent-glow)}
+.btn.primary:hover:not(:disabled){background:var(--accent-h);box-shadow:0 8px 20px var(--accent-glow)}
+.btn.outline{background:transparent;color:var(--accent-fg);border:1px solid var(--accent);box-shadow:none}
+.btn.outline:hover:not(:disabled){background:var(--accent-soft)}
+.btn.danger{color:var(--bad);background:var(--bad-soft);box-shadow:none}
+.btn.sm{padding:6px 12px;font-size:12px}
+
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kpi{background:var(--card);border-radius:18px;padding:14px 16px;box-shadow:0 2px 8px rgba(0,0,0,.03)}
+.kpi-l{font-size:11.5px;color:var(--muted);margin-bottom:4px}
+.kpi-v{font-size:18px;font-weight:600;color:var(--text-strong);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.kpi-s{font-size:11.5px;color:var(--muted);margin-top:4px}
+
+/* Apple pill tabs */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.tab{
+  border:none;border-radius:999px;padding:8px 18px;font-family:inherit;font-size:13px;font-weight:500;
+  background:var(--card-alt);color:var(--text);cursor:pointer;
+  transition:background .25s var(--ease),color .25s var(--ease),box-shadow .25s var(--ease);
+}
+.tab:hover{color:var(--text-strong)}
+.tab.active{background:var(--tab-on-bg);color:var(--tab-on-fg);box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.panel{display:none;animation:fade .25s var(--ease)}
+.panel.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+.grid-2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+@media(max-width:820px){.grid-2{grid-template-columns:1fr}}
+
+/* SVG Trend */
+.chart{position:relative;height:220px}
+.chart svg{width:100%;height:100%;display:block;overflow:visible}
+.tip{
+  position:absolute;pointer-events:none;background:var(--tab-on-bg);color:var(--tab-on-fg);
+  padding:6px 10px;border-radius:10px;font-size:11.5px;white-space:nowrap;
+  box-shadow:0 8px 20px rgba(0,0,0,.22);opacity:0;transform:translate(-50%,-115%);transition:opacity .12s;z-index:10;
+}
+.tip.show{opacity:1}
+
+/* Horizontal bars */
+.bars{display:flex;flex-direction:column;gap:11px}
+.bar-row{font-size:12.5px}
+.bar-row-h{display:flex;justify-content:space-between;margin-bottom:4px}
+.bar-row-h span{color:var(--text)}
+.bar-row-h strong{color:var(--text-strong);font-variant-numeric:tabular-nums}
+.bar-bg{height:6px;border-radius:999px;background:rgba(120,120,128,.14);overflow:hidden}
+.bar-fg{height:100%;border-radius:999px;background:var(--accent);transition:width .4s var(--ease)}
+
+/* Tables */
+.tscroll{max-height:420px;overflow:auto;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;font-weight:600;color:var(--muted);background:var(--card-alt);position:sticky;top:0;z-index:1}
+tr:last-child td{border-bottom:none}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mono{font-family:var(--mono);font-size:11.5px;color:var(--muted);word-break:break-all}
+
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+input[type="text"],input[type="number"],input[type="time"],select,textarea{
+  font-family:inherit;font-size:13px;padding:8px 12px;border-radius:12px;
+  border:1px solid var(--line);background:var(--card);color:var(--text-strong);outline:none;
+  transition:border-color .2s,box-shadow .2s;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+
+/* iOS-style switch & config */
+.sec-title{font-size:13px;font-weight:600;color:var(--text-strong);margin:20px 0 10px}
+.cfg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px}
+.field label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:5px}
+.field input,.field select{width:100%}
+
+.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.sw-row{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:14px;background:var(--card);font-size:13px;cursor:pointer;border:1px solid var(--line)}
+.toggle{position:relative;width:40px;height:24px;flex:none}
+.toggle input{opacity:0;width:0;height:0;position:absolute}
+.toggle span{position:absolute;inset:0;border-radius:999px;background:rgba(120,120,128,.28);transition:background .25s var(--ease)}
+.toggle span:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.2);transition:transform .25s var(--ease)}
+.toggle input:checked + span{background:var(--accent)}
+.toggle input:checked + span:before{transform:translateX(16px)}
+
+.task-box{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+@media(max-width:700px){.task-box{grid-template-columns:1fr}}
+.task-stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.task-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;font-size:12.5px}
+.task-stat-grid div span{display:block;font-size:11px;color:var(--muted)}
+.task-stat-grid div strong{color:var(--text-strong);font-weight:600}
+
+pre.log{background:#111113;color:#d1d1d6;padding:16px;border-radius:16px;font-family:var(--mono);font-size:12px;line-height:1.55;max-height:420px;overflow:auto;white-space:pre-wrap;margin:0}
+
+/* Confirmation Modal (Pre-cleanup manifest) */
+.backdrop{
+  position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.42);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  display:none;align-items:center;justify-content:center;padding:20px;
+}
+.backdrop.open{display:flex}
+.modal{
+  width:100%;max-width:720px;max-height:86vh;display:flex;flex-direction:column;
+  background:var(--card);border-radius:26px;box-shadow:var(--shadow-lg);border:1px solid var(--line);overflow:hidden;
+  animation:pop .22s var(--ease);
+}
+@keyframes pop{from{opacity:0;transform:scale(.96) translateY(8px)}to{opacity:1;transform:none}}
+.modal-h{padding:20px 24px 14px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.modal-h h3{margin:0;font-size:18px;font-weight:600;color:var(--text-strong);letter-spacing:-.02em}
+.modal-h p{margin:4px 0 0;font-size:12.5px;color:var(--muted)}
+.modal-b{padding:16px 24px;overflow:auto;flex:1}
+.modal-f{padding:14px 24px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--card-alt)}
+.safe-note{background:var(--ok-soft);color:var(--ok-text);border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:14px}
+.m-sec{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 8px}
+
+.toast{
+  position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);opacity:0;pointer-events:none;
+  background:var(--tab-on-bg);color:var(--tab-on-fg);padding:10px 18px;border-radius:999px;
+  font-size:12.5px;font-weight:500;box-shadow:0 12px 30px rgba(0,0,0,.25);z-index:99;
+  transition:opacity .2s var(--ease),transform .25s var(--ease);max-width:90vw;text-align:center;
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+footer{text-align:center;font-size:11.5px;color:var(--muted);margin-top:36px;padding-top:18px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="brand-dot">C:</div>
+      <span class="brand-title">C 盘清理</span>
+      <span id="modeTag" class="mode-tag static">静态快照</span>
+    </div>
+    <div class="top-tools">
+      <div class="swatches" title="切换主题色（紫 / 蓝 / 绿）">
+        <button class="sw" data-c="purple" aria-label="紫色主题"></button>
+        <button class="sw active" data-c="blue" aria-label="蓝色主题"></button>
+        <button class="sw" data-c="green" aria-label="绿色主题"></button>
+      </div>
+      <button id="btnRefresh" class="icon-btn" title="刷新状态">↻</button>
+      <button id="btnTheme" class="icon-btn" title="切换浅色/深色">◐</button>
+      <button id="btnStop" class="icon-btn" style="display:none" title="关闭本地服务">⏻</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero-head">
+    <div>
+      <div class="eyebrow" id="hostInfo">SYSTEM STORAGE</div>
+      <h1>简洁、可控的 C 盘维护</h1>
+      <div class="lead" id="genTime">—</div>
+    </div>
+    <span id="healthBadge" class="badge ok">空间健康</span>
+  </div>
+
+  <div id="staticNotice" class="notice">
+    <span>当前为离线快照（双击 <code>dashboard.html</code> 查看）。如需一键扫描、查看待清理清单、执行清理或修改定期计划，请双击 <strong><code>打开可视化控制台.cmd</code></strong>。</span>
+  </div>
+
+  <section class="bento">
+    <div class="card">
+      <div class="card-head">
+        <h2>磁盘空间</h2>
+        <small id="healthHint">建议保持 ≥ 15% 可用</small>
+      </div>
+      <div class="disk-flex">
+        <div class="ring">
+          <svg viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(120,120,128,.16)" stroke-width="10"/>
+            <circle id="ringFg" cx="60" cy="60" r="50" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+          </svg>
+          <div class="ring-mid">
+            <div class="ring-val" id="freeGB">—</div>
+            <div class="ring-unit">GB 可用</div>
+          </div>
+        </div>
+        <div class="disk-meta">
+          <div class="kv"><span>总容量</span><strong id="totalGB">—</strong></div>
+          <div class="kv"><span>已用空间</span><strong id="usedGB">—</strong></div>
+          <div class="kv"><span>可用比例</span><strong id="freePct">—</strong></div>
+          <div class="meter"><div id="usedBar" class="meter-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="btnDryRun" class="btn primary">预览扫描</button>
+        <button id="btnCleanUser" class="btn">用户侧清理</button>
+        <button id="btnCleanFull" class="btn outline">完整清理 (UAC)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>周期维护状态</h2>
+        <small id="taskSched">—</small>
+      </div>
+      <div class="kpis">
+        <div class="kpi">
+          <div class="kpi-l">自动清理任务</div>
+          <div class="kpi-v" id="kpiTask">—</div>
+          <div class="kpi-s" id="kpiTaskSub">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-l">DISM 组件库</div>
+          <div class="kpi-v" id="kpiDism">—</div>
+          <div class="kpi-s" id="kpiDismSub">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-l">上次定期释放</div>
+          <div class="kpi-v" id="kpiLast">—</div>
+          <div class="kpi-s" id="kpiLastSub">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-l">待清理预览</div>
+          <div class="kpi-v" id="kpiDry">—</div>
+          <div class="kpi-s" id="kpiDrySub">—</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="overview">总览</button>
+    <button class="tab" data-tab="manifest">待清理清单</button>
+    <button class="tab" data-tab="history">历史记录</button>
+    <button class="tab" data-tab="schedule">周期与配置</button>
+    <button class="tab" data-tab="logs">运行日志</button>
+  </nav>
+
+  <section id="tab-overview" class="panel active">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><h2>可用空间趋势</h2><small>悬停查看详情 (GB)</small></div>
+        <div class="chart"><svg id="trendSvg"></svg><div id="trendTip" class="tip"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2 id="bkTitle">空间释放构成</h2><small id="bkSub">—</small></div>
+        <div class="bars" id="bkList"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-manifest" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <h2>将会清理的文件夹与文件</h2>
+        <small id="manMeta">—</small>
+      </div>
+      <div class="filters">
+        <input type="text" id="fQuery" placeholder="搜索名称或路径…" style="flex:1;min-width:180px">
+        <select id="fCat"><option value="">全部分类</option></select>
+        <select id="fScope">
+          <option value="all">全部（用户侧 + 系统侧）</option>
+          <option value="user">仅用户侧</option>
+          <option value="system">仅系统侧</option>
+          <option value="lastrun">上次清理记录</option>
+        </select>
+      </div>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>范围</th><th>分类</th><th>项目</th><th>路径</th><th>方式</th><th class="num">大小</th></tr></thead>
+          <tbody id="manBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-history" class="panel">
+    <div class="card">
+      <div class="card-head"><h2>定期清理历史</h2><small>periodic-cleanup-log.txt</small></div>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>时间</th><th class="num">起始</th><th class="num">结束</th><th class="num">净增</th><th class="num">用户侧</th><th class="num">系统侧</th><th>DISM</th><th class="num">耗时</th></tr></thead>
+          <tbody id="histBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-schedule" class="panel">
+    <div class="card">
+      <div class="card-head"><h2>周期性计划任务</h2><small>Windows 任务计划程序 · 关闭控制台也照常执行</small></div>
+      <div class="task-box">
+        <div class="task-stat">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <strong style="font-size:13.5px">系统实际注册状态</strong>
+            <span id="tsBadge" class="badge neutral">未知</span>
+          </div>
+          <div class="task-stat-grid">
+            <div><span>触发计划</span><strong id="tsTrig">—</strong></div>
+            <div><span>执行权限</span><strong id="tsLevel">—</strong></div>
+            <div><span>下次运行</span><strong id="tsNext">—</strong></div>
+            <div><span>上次运行</span><strong id="tsLast">—</strong></div>
+          </div>
+        </div>
+        <div class="task-stat">
+          <strong style="font-size:13.5px">修改周期参数</strong>
+          <div class="cfg-grid" style="margin-top:10px;grid-template-columns:1fr 1fr">
+            <div class="field"><label>自动运行开关</label><select id="tEnabled"><option value="true">启用</option><option value="false">暂停</option></select></div>
+            <div class="field"><label>执行频率</label><select id="tFreq"><option value="Weekly">每周</option><option value="Daily">每天</option></select></div>
+            <div class="field" id="tDayWrap"><label>星期</label><select id="tDay">
+              <option value="Sunday">周日</option><option value="Monday">周一</option><option value="Tuesday">周二</option>
+              <option value="Wednesday">周三</option><option value="Thursday">周四</option><option value="Friday">周五</option><option value="Saturday">周六</option>
+            </select></div>
+            <div class="field"><label>运行时间</label><input type="time" id="tTime" value="20:00"></div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <button id="btnTaskSync" class="btn primary sm">保存并同步计划任务 (UAC)</button>
+        <button id="btnTaskDel" class="btn danger sm">卸载计划任务</button>
+      </div>
+
+      <div class="sec-title">阈值与日志策略</div>
+      <div class="cfg-grid">
+        <div class="field"><label>空间告警线 (GB)</label><input type="number" id="cWarn" min="1" max="80"></div>
+        <div class="field"><label>注意线 (GB)</label><input type="number" id="cCaution" min="1" max="80"></div>
+        <div class="field"><label>DISM 触发空间 (GB)</label><input type="number" id="cDismGB" min="1" max="80"></div>
+        <div class="field"><label>DISM 节流周期 (天)</label><input type="number" id="cDismDays" min="7" max="365"></div>
+        <div class="field"><label>忽略小于 (MB)</label><input type="number" id="cMinMB" min="0" max="500"></div>
+        <div class="field"><label>日志轮转 (KB)</label><input type="number" id="cLogKB" min="50" max="5000"></div>
+      </div>
+
+      <div class="sec-title">用户侧清理分类</div>
+      <div class="sw-grid" id="catGrid"></div>
+
+      <div class="sec-title">永久保护路径关键字（每行一个）</div>
+      <textarea id="cProtect" rows="2" style="width:100%" placeholder="命中关键字的目录或文件将被跳过，例如：Doubao"></textarea>
+
+      <div style="display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap">
+        <button id="btnSave" class="btn primary">保存配置</button>
+        <span id="saveMsg" style="font-size:12px;color:var(--muted)"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-logs" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <h2>运行日志</h2>
+        <select id="logSel">
+          <option value="periodic">periodic-cleanup-log.txt（定期汇总）</option>
+          <option value="user">cleanup-C-user-log.txt（用户侧明细）</option>
+          <option value="system">elevated-cleanup-log-v2.txt（系统侧明细）</option>
+        </select>
+      </div>
+      <pre id="logPre" class="log">暂无日志</pre>
+    </div>
+  </section>
+
+  <footer>C 盘清理控制台 · 零依赖原生 HTML/CSS/SVG · 仅本机运行</footer>
+</main>
+
+<!-- Pre-cleanup Confirmation Modal -->
+<div id="confirmBg" class="backdrop" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-h">
+      <div>
+        <h3 id="mTitle">确认清理清单</h3>
+        <p id="mSub">请核对以下即将清理的文件夹与文件</p>
+      </div>
+      <button id="mClose" class="icon-btn" title="关闭">✕</button>
+    </div>
+    <div class="modal-b">
+      <div class="safe-note">安全承诺：绝不触碰 <strong>个人文档、桌面、下载、聊天记录、书签密码、已装程序、C:\Windows\Installer</strong>。</div>
+      <div id="mContent"></div>
+    </div>
+    <div class="modal-f">
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="mRescan" class="btn sm">重新扫描</button>
+        <span id="mTotal" style="font-size:12.5px;color:var(--muted)"></span>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button id="mCancel" class="btn sm">取消</button>
+        <button id="mGo" class="btn primary sm">确认执行清理</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="dashboard-data.js"></script>
+<script>
+(()=>{
+const IS_HTTP=location.protocol==='http:'||location.protocol==='https:';
+const urlTok=new URLSearchParams(location.search).get('token');
+if(urlTok)sessionStorage.setItem('cleanup_token',urlTok);
+const TOKEN=sessionStorage.getItem('cleanup_token')||'';
+const $=id=>document.getElementById(id);
+const fmt=(n,d=2)=>(n==null||Number.isNaN(+n))?'—':(+n).toFixed(d);
+const fmtSz=gb=>{
+  if(gb==null||+gb<0)return '提权后统计';
+  const v=+gb;return v>=1?fmt(v,2)+' GB':Math.round(v*1024)+' MB';
+};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let DATA=window.__CLEANUP_DATA__||null,PENDING=null;
+
+function toast(msg,ms=3000){
+  const el=$('toast');el.textContent=msg;el.classList.add('show');
+  clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),ms);
+}
+
+// Theme (mode + accent purple/blue/green)
+function applyAccent(c){
+  if(!['purple','blue','green'].includes(c))c='blue';
+  document.documentElement.setAttribute('data-accent',c);
+  document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('active',b.dataset.c===c));
+  localStorage.setItem('cleanup_accent',c);
+  if(DATA)drawTrend(DATA.trend||[]);
+}
+function applyMode(m){
+  if(m==='dark')document.documentElement.setAttribute('data-theme','dark');
+  else document.documentElement.removeAttribute('data-theme');
+  localStorage.setItem('cleanup_mode',m);
+}
+applyAccent(localStorage.getItem('cleanup_accent')||'blue');
+const initMode=localStorage.getItem('cleanup_mode')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+applyMode(initMode);
+document.querySelectorAll('.sw').forEach(b=>b.onclick=()=>applyAccent(b.dataset.c));
+$('btnTheme').onclick=()=>applyMode(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');
+
+// Tabs
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tab,.panel').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');$('tab-'+b.dataset.tab).classList.add('active');
+  if(b.dataset.tab==='overview'&&DATA)drawTrend(DATA.trend||[]);
+});
+
+function setBusy(on,msg){
+  ['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave','btnRefresh','mGo','mRescan'].forEach(id=>{
+    const el=$(id);if(el)el.disabled=!IS_HTTP||on;
+  });
+  if(on&&msg)toast(msg,60000);
+}
+
+async function api(path,opts={}){
+  const res=await fetch(path,Object.assign({},opts,{headers:Object.assign({'X-Cleanup-Token':TOKEN},opts.headers||{})}));
+  const txt=await res.text();let j={};try{j=txt?JSON.parse(txt):{}}catch{j={ok:false,message:txt}}
+  if(!res.ok)throw new Error(j.message||('HTTP '+res.status));return j;
+}
+
+function initModeUI(){
+  const tag=$('modeTag');
+  if(IS_HTTP){
+    tag.className='mode-tag';tag.textContent='本地控制台';
+    $('staticNotice').classList.remove('show');$('btnStop').style.display='grid';
+  }else{
+    tag.className='mode-tag static';tag.textContent='静态快照';
+    $('staticNotice').classList.add('show');
+    ['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave'].forEach(id=>$(id).disabled=true);
+  }
+}
+
+function render(d){
+  DATA=d;
+  if(!localStorage.getItem('cleanup_accent')&&d.config?.theme?.accent)applyAccent(d.config.theme.accent);
+  $('hostInfo').textContent=`${d.host||'LOCAL'} · ${d.user||''}`;
+  $('genTime').textContent=`更新于 ${d.generatedAt||'—'}`;
+
+  const dk=d.disk||{},free=+dk.freeGB||0,total=+dk.totalGB||100,used=+dk.usedGB||0,fp=+dk.freePct||0,up=+dk.usedPct||0;
+  $('freeGB').textContent=fmt(free,1);$('totalGB').textContent=fmt(total,1)+' GB';
+  $('usedGB').textContent=`${fmt(used,1)} GB (${fmt(up,1)}%)`;$('freePct').textContent=fmt(fp,1)+'%';
+  const col=dk.health==='danger'?'var(--bad)':dk.health==='warning'?'var(--warn)':'var(--accent)';
+  $('ringFg').style.stroke=col;$('ringFg').style.strokeDashoffset=String(314.16*(1-Math.max(0,Math.min(1,fp/100))));
+  $('usedBar').style.width=Math.max(0,Math.min(100,up))+'%';$('usedBar').style.background=col;
+
+  const hb=$('healthBadge');
+  if(dk.health==='danger'){hb.className='badge bad';hb.textContent='空间告警';$('healthHint').textContent=`低于 ${d.config?.thresholds?.warnFreeGB??12} GB，建议立即清理`;}
+  else if(dk.health==='warning'){hb.className='badge warn';hb.textContent='注意清理';$('healthHint').textContent=`低于 ${d.config?.thresholds?.cautionFreeGB??20} GB，下次自动触发 DISM`;}
+  else{hb.className='badge ok';hb.textContent='空间健康';$('healthHint').textContent='保持 ≥ 15% 可用，系统稳健';}
+
+  const t=d.task||{};
+  $('taskSched').textContent=t.schedule||'每周日 20:00';
+  if(!t.available){$('kpiTask').textContent='待查询';$('kpiTaskSub').textContent='请通过本地控制台查看';}
+  else if(t.registered){
+    $('kpiTask').textContent=t.enabled?(t.state==='Ready'?'已启用':t.state):'已暂停';
+    $('kpiTaskSub').textContent=t.nextRun?`下次 ${t.nextRun.slice(5,16)}`:`结果码 ${t.lastResult??'—'}`;
+  }else{$('kpiTask').textContent='未注册';$('kpiTaskSub').textContent='在「周期与配置」开启';}
+
+  const dm=d.dism||{};
+  if(dm.daysAgo!=null){
+    $('kpiDism').textContent=dm.willRunNext?'下次执行':'跳过中';
+    $('kpiDismSub').textContent=`距上次 ${dm.daysAgo} 天`+(dm.nextInDays>0?` · 余 ${dm.nextInDays} 天`:'');
+  }else{$('kpiDism').textContent='未记录';$('kpiDismSub').textContent='下次完整清理执行';}
+
+  const runs=d.runs||[];
+  if(runs.length){const l=runs[runs.length-1];$('kpiLast').textContent=`+${fmt(l.netFreedGB,2)} GB`;$('kpiLastSub').textContent=`${l.endTime.slice(5,16)} · ${l.durationS}s`;}
+  else{$('kpiLast').textContent='—';$('kpiLastSub').textContent='尚无记录';}
+
+  if(d.lastDryRun){$('kpiDry').textContent=fmtSz(d.lastDryRun.totalGB);$('kpiDrySub').textContent=`${d.lastDryRun.itemCount||0} 项 · ${(d.lastDryRun.timestamp||'').slice(5,16)}`;}
+  else{$('kpiDry').textContent='—';$('kpiDrySub').textContent='点击预览扫描';}
+
+  // Task status card
+  const tb=$('tsBadge');
+  if(!t.available){tb.className='badge neutral';tb.textContent='无法读取';}
+  else if(t.registered&&t.enabled){tb.className='badge ok';tb.textContent=`运行中 (${t.state})`;}
+  else if(t.registered){tb.className='badge warn';tb.textContent='已暂停';}
+  else{tb.className='badge bad';tb.textContent='未注册';}
+  $('tsTrig').textContent=t.registeredDesc||t.schedule||'—';
+  $('tsLevel').textContent=t.runLevel==='Highest'?'最高权限（免 UAC）':(t.runLevel||'—');
+  $('tsNext').textContent=t.nextRun||'—';
+  $('tsLast').textContent=t.lastRun?`${t.lastRun} (码 ${t.lastResult??0})`:'—';
+
+  drawTrend(d.trend||[]);
+  drawBreakdown(d);
+  drawManifest(d);
+  drawHistory(runs);
+  drawConfig(d);
+  drawLog(d);
+}
+
+function drawTrend(pts){
+  const svg=$('trendSvg'),tip=$('trendTip');
+  if(!pts.length){svg.innerHTML='';return;}
+  const W=Math.max(300,svg.parentElement.clientWidth||520),H=210,p={l:38,r:16,t:16,b:30};
+  const iw=W-p.l-p.r,ih=H-p.t-p.b;
+  const maxY=Math.max(40,Math.ceil(Math.max(...pts.map(x=>+x.freeGB||0))/10)*10);
+  const X=i=>p.l+(pts.length===1?iw/2:i/(pts.length-1)*iw);
+  const Y=v=>p.t+ih-(Math.max(0,Math.min(maxY,v))/maxY)*ih;
+  let s=`<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>`;
+  for(let g=0;g<=4;g++){const v=maxY/4*g,y=Y(v);s+=`<line x1="${p.l}" y1="${y}" x2="${W-p.r}" y2="${y}" stroke="var(--line)"/><text x="${p.l-8}" y="${y+4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${Math.round(v)}</text>`;}
+  const wl=+(DATA?.config?.thresholds?.warnFreeGB??12);
+  if(wl>0&&wl<maxY){const wy=Y(wl);s+=`<line x1="${p.l}" y1="${wy}" x2="${W-p.r}" y2="${wy}" stroke="var(--bad)" stroke-opacity=".5" stroke-dasharray="4 4"/><text x="${W-p.r}" y="${wy-4}" text-anchor="end" font-size="10" fill="var(--bad)">告警 ${wl} GB</text>`;}
+  const lp=pts.map((pt,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(pt.freeGB).toFixed(1)}`).join(' ');
+  s+=`<path d="${lp} L${X(pts.length-1).toFixed(1)},${(p.t+ih).toFixed(1)} L${X(0).toFixed(1)},${(p.t+ih).toFixed(1)} Z" fill="url(#ag)"/>`;
+  s+=`<path d="${lp}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  pts.forEach((pt,i)=>{
+    const x=X(i),y=Y(pt.freeGB);
+    s+=`<circle class="pt" data-i="${i}" cx="${x}" cy="${y}" r="${pt.kind==='now'?5:3.5}" fill="${pt.kind==='now'?'var(--ok)':'var(--accent)'}" stroke="var(--card)" stroke-width="2" style="cursor:pointer"/>`;
+    if(pts.length<=7||i===0||i===pts.length-1||i===Math.floor(pts.length/2))s+=`<text x="${x}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(pt.label)}</text>`;
+  });
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
+  svg.querySelectorAll('.pt').forEach(el=>{
+    el.onmouseenter=()=>{const pt=pts[+el.dataset.i];tip.innerHTML=`<strong>${esc(pt.date)}</strong><br>可用 <b>${fmt(pt.freeGB,2)} GB</b>${pt.freedGB>0?` (+${fmt(pt.freedGB,2)})`:''}<br>${esc(pt.note)}`;tip.style.left=(+el.getAttribute('cx')/W*100)+'%';tip.style.top=(+el.getAttribute('cy')/H*100)+'%';tip.classList.add('show');};
+    el.onmouseleave=()=>tip.classList.remove('show');
+  });
+}
+
+function drawBreakdown(d){
+  const L=d.categoryLabels||{};
+  const src=d.lastDryRun?.items?.length?d.lastDryRun:(d.lastUserRun?.items?.length?d.lastUserRun:null);
+  let rows=[];
+  if(src){
+    const m={};src.items.forEach(it=>{const k=it.category||'other';m[k]=(m[k]||0)+ +(src===d.lastDryRun?it.beforeGB:it.freedGB);});
+    rows=Object.entries(m).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>({name:L[k]||k,gb:v}));
+    $('bkTitle').textContent=src===d.lastDryRun?'预览可清理构成':'上次释放构成';
+    $('bkSub').textContent=`${(src.timestamp||'').slice(5,16)} · ${fmtSz(src.totalGB)}`;
+  }else{
+    rows=d.round2Breakdown||[];$('bkTitle').textContent='第二轮释放构成（参考）';$('bkSub').textContent='合计约 29.7 GB';
+  }
+  const mx=Math.max(.01,...rows.map(r=>r.gb));
+  $('bkList').innerHTML=rows.length?rows.map(r=>`<div class="bar-row"><div class="bar-row-h"><span>${esc(r.name)}</span><strong>${fmtSz(r.gb)}</strong></div><div class="bar-bg"><div class="bar-fg" style="width:${(r.gb/mx*100).toFixed(1)}%"></div></div></div>`).join(''):'<div style="color:var(--muted);font-size:13px">暂无可清理项</div>';
+}
+
+function drawManifest(d){
+  const L=d.categoryLabels||{},sel=$('fCat'),cv=sel.value;
+  sel.innerHTML='<option value="">全部分类</option>'+Object.entries(L).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
+  sel.value=cv;
+  const scope=$('fScope').value,q=$('fQuery').value.trim().toLowerCase();
+  let rows=[];
+  if(scope==='lastrun'){
+    (d.lastUserRun?.items||[]).forEach(x=>rows.push({scope:'用户侧',cat:x.category,label:x.label,path:x.path,kind:x.kind||'目录内容',size:x.freedGB,note:`原 ${fmtSz(x.beforeGB)}`}));
+    $('manMeta').textContent=d.lastUserRun?`上次清理 ${d.lastUserRun.timestamp} · 共 ${rows.length} 项`:'暂无记录';
+  }else{
+    if(scope==='all'||scope==='user'){
+      (d.lastDryRun?.items||[]).forEach(x=>rows.push({scope:'用户侧',cat:x.category,label:x.label,path:x.path,kind:x.kind||'目录内容',size:x.beforeGB}));
+    }
+    if(scope==='all'||scope==='system'){
+      (d.systemTargets||[]).forEach(x=>rows.push({scope:'系统侧',cat:'system',label:x.label,path:x.path,kind:x.kind,size:x.sizeGB,note:x.note}));
+    }
+    const uSum=d.lastDryRun?fmtSz(d.lastDryRun.totalGB):'未扫描';
+    $('manMeta').textContent=`用户侧 ${uSum}（${d.lastDryRun?.itemCount||0} 项）· 系统侧 ${(d.systemTargets||[]).length} 项`;
+  }
+  const f=rows.filter(r=>(!cv||r.cat===cv)&&(!q||`${r.label} ${r.path}`.toLowerCase().includes(q)));
+  $('manBody').innerHTML=f.length?f.map(r=>`<tr><td><span class="badge ${r.scope==='用户侧'?'accent':'neutral'}">${r.scope}</span></td><td>${esc(L[r.cat]||(r.cat==='system'?'Windows':r.cat))}</td><td><strong>${esc(r.label)}</strong>${r.note?`<div style="font-size:11px;color:var(--muted)">${esc(r.note)}</div>`:''}</td><td class="mono">${esc(r.path)}</td><td><span class="badge neutral">${esc(r.kind)}</span></td><td class="num">${fmtSz(r.size)}</td></tr>`).join(''):`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:22px">暂无匹配项（点击「预览扫描」刷新最新列表）</td></tr>`;
+}
+['fQuery','fCat','fScope'].forEach(id=>$(id).addEventListener(id==='fQuery'?'input':'change',()=>DATA&&drawManifest(DATA)));
+
+function drawHistory(runs){
+  $('histBody').innerHTML=runs.length?[...runs].reverse().map(r=>`<tr><td>${esc(r.endTime)}</td><td class="num">${fmt(r.freeBefore,2)}</td><td class="num"><strong>${fmt(r.freeAfter,2)}</strong></td><td class="num" style="color:${r.netFreedGB>0?'var(--ok-text)':'var(--muted)'}">${r.netFreedGB>0?'+':''}${fmt(r.netFreedGB,3)}</td><td class="num">${fmt(r.userFreed,3)}</td><td class="num">${fmt(r.sysFreed,3)}</td><td><span class="badge ${r.dism==='执行'?'accent':'ok'}">${esc(r.dism)}</span></td><td class="num">${r.durationS}s</td></tr>`).join(''):`<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px">暂无定期运行记录</td></tr>`;
+}
+
+function drawConfig(d){
+  const c=d.config||{},tk=c.task||{},th=c.thresholds||{},L=d.categoryLabels||{},cats=c.categories||{};
+  $('tEnabled').value=tk.enabled===false?'false':'true';
+  $('tFreq').value=tk.frequency==='Daily'?'Daily':'Weekly';
+  $('tDay').value=tk.dayOfWeek||'Sunday';
+  $('tTime').value=tk.time||'20:00';
+  $('tDayWrap').style.display=$('tFreq').value==='Daily'?'none':'block';
+  $('cWarn').value=th.warnFreeGB??12;$('cCaution').value=th.cautionFreeGB??20;
+  $('cDismGB').value=th.dismThresholdGB??20;$('cDismDays').value=th.dismEveryDays??90;
+  $('cMinMB').value=th.minCleanSizeMB??5;$('cLogKB').value=th.logMaxKB??300;
+  $('cProtect').value=(c.protectPaths||[]).join('\n');
+  $('catGrid').innerHTML=Object.entries(L).map(([k,v])=>`<label class="sw-row"><span>${esc(v)}</span><span class="toggle"><input type="checkbox" data-cat="${esc(k)}" ${cats[k]===false?'':'checked'}><span></span></span></label>`).join('');
+}
+$('tFreq').onchange=()=>{$('tDayWrap').style.display=$('tFreq').value==='Daily'?'none':'block';};
+
+function drawLog(d){
+  const lines=d.logs?.[$('logSel').value]||[];
+  $('logPre').textContent=lines.length?lines.join('\n'):'（暂无日志）';
+}
+$('logSel').onchange=()=>DATA&&drawLog(DATA);
+
+function collectConfig(){
+  const categories={};document.querySelectorAll('#catGrid input[data-cat]').forEach(el=>categories[el.dataset.cat]=el.checked);
+  return {
+    version:1,
+    task:{
+      path:DATA?.config?.task?.path||'\\C-Cleanup\\',
+      name:DATA?.config?.task?.name||'C盘定期清理',
+      enabled:$('tEnabled').value==='true',
+      frequency:$('tFreq').value,
+      dayOfWeek:$('tDay').value,
+      time:$('tTime').value||'20:00'
+    },
+    theme:{accent:document.documentElement.getAttribute('data-accent')||'blue',mode:document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'},
+    thresholds:{
+      warnFreeGB:+$('cWarn').value||12,cautionFreeGB:+$('cCaution').value||20,
+      dismThresholdGB:+$('cDismGB').value||20,dismEveryDays:+$('cDismDays').value||90,
+      minCleanSizeMB:Math.max(0,+$('cMinMB').value||0),logMaxKB:Math.max(50,+$('cLogKB').value||300)
+    },
+    categories,
+    protectPaths:$('cProtect').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+  };
+}
+
+// Confirmation modal showing exact files/folders to be cleaned
+function renderModal(action){
+  PENDING=action;const isFull=action==='clean-full';
+  $('mTitle').textContent=isFull?'确认执行完整清理（含 UAC 系统侧）':'确认执行用户侧清理（免 UAC）';
+  $('mSub').textContent=`预览时间：${DATA?.lastDryRun?.timestamp||'尚未扫描'} · 请核对即将清理的具体路径`;
+  const uItems=DATA?.lastDryRun?.items||[],sItems=isFull?(DATA?.systemTargets||[]):[];
+  const L=DATA?.categoryLabels||{};
+  let h=`<div class="m-sec">用户侧项目（${uItems.length} 项）</div>`;
+  h+=uItems.length?`<div class="tscroll" style="max-height:220px"><table><thead><tr><th>分类</th><th>项目与路径</th><th>方式</th><th class="num">大小</th></tr></thead><tbody>${uItems.map(x=>`<tr><td><span class="badge accent">${esc(L[x.category]||x.category)}</span></td><td><strong>${esc(x.label)}</strong><div class="mono">${esc(x.path)}</div></td><td>${esc(x.kind||'目录内容')}</td><td class="num">${fmtSz(x.beforeGB)}</td></tr>`).join('')}</tbody></table></div>`:`<div style="font-size:12.5px;color:var(--muted);padding:8px 0">当前无命中大于阈值的用户侧缓存。</div>`;
+  if(isFull){
+    h+=`<div class="m-sec">系统侧项目（${sItems.length} 项，需 UAC 提权）</div>`;
+    h+=`<div class="tscroll" style="max-height:220px"><table><thead><tr><th>项目与路径</th><th>动作/状态</th><th class="num">大小</th></tr></thead><tbody>${sItems.map(x=>`<tr><td><strong>${esc(x.label)}</strong><div class="mono">${esc(x.path)}</div><div style="font-size:11px;color:var(--muted)">${esc(x.note||'')}</div></td><td><span class="badge ${x.kind==='本次跳过'?'ok':'neutral'}">${esc(x.kind)}</span></td><td class="num">${fmtSz(x.sizeGB)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  const uTot=+(DATA?.lastDryRun?.totalGB||0);
+  const sTot=sItems.filter(x=>+x.sizeGB>0).reduce((a,x)=>a+ +x.sizeGB,0);
+  $('mTotal').textContent=`预计至少可释放 ${fmtSz(uTot+sTot)}${isFull?'（不含受保护系统项与 DISM）':''}`;
+  $('mContent').innerHTML=h;$('confirmBg').classList.add('open');
+}
+function closeModal(){$('confirmBg').classList.remove('open');PENDING=null;}
+$('mClose').onclick=$('mCancel').onclick=closeModal;
+$('confirmBg').onclick=e=>{if(e.target===$('confirmBg'))closeModal();};
+
+async function runDryRun(openTab=false){
+  setBusy(true,'正在预览扫描将清理的文件与文件夹…');
+  try{
+    const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'dryrun'})});
+    render(r.status);toast(r.message||'预览扫描完成');
+    if(openTab){document.querySelector('[data-tab="manifest"]').click();}
+  }catch(e){toast('扫描失败：'+e.message);}finally{setBusy(false);}
+}
+async function openCleanConfirm(action){
+  if(!IS_HTTP)return;
+  setBusy(true,'正在生成最新待清理清单…');
+  try{
+    const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'dryrun'})});
+    render(r.status);renderModal(action);
+  }catch(e){toast('获取清单失败：'+e.message);}finally{setBusy(false);}
+}
+
+$('btnRefresh').onclick=async()=>{if(!IS_HTTP){location.reload();return;}try{render(await api('/api/status'));toast('已刷新');}catch(e){toast('刷新失败：'+e.message);}};
+$('btnDryRun').onclick=()=>runDryRun(true);
+$('btnCleanUser').onclick=()=>openCleanConfirm('clean-user');
+$('btnCleanFull').onclick=()=>openCleanConfirm('clean-full');
+$('mRescan').onclick=()=>PENDING&&openCleanConfirm(PENDING);
+$('mGo').onclick=async()=>{
+  const act=PENDING;if(!act)return;closeModal();
+  setBusy(true,act==='clean-full'?'已请求 UAC 授权，正在执行完整清理…':'正在清理用户侧缓存…');
+  try{
+    const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:act})});
+    render(r.status);toast(r.message||'清理完成');
+  }catch(e){toast('操作失败：'+e.message);}finally{setBusy(false);}
+};
+
+async function saveConfig(){
+  setBusy(true,'正在保存配置…');
+  try{
+    const r=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collectConfig())});
+    render(r.status);$('saveMsg').textContent='已保存 · '+new Date().toLocaleTimeString();toast('配置已保存');return true;
+  }catch(e){toast('保存失败：'+e.message);return false;}finally{setBusy(false);}
+}
+$('btnSave').onclick=saveConfig;
+$('btnTaskSync').onclick=async()=>{
+  if(!await saveConfig())return;
+  setBusy(true,'已请求 UAC 同步计划任务…');
+  try{
+    const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'task-install'})});
+    render(r.status);toast(r.message||'计划任务已同步');
+  }catch(e){toast('同步失败：'+e.message);}finally{setBusy(false);}
+};
+$('btnTaskDel').onclick=async()=>{
+  if(!confirm('确认卸载定期清理计划任务？'))return;
+  setBusy(true,'已请求 UAC 卸载计划任务…');
+  try{
+    const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'task-uninstall'})});
+    render(r.status);toast(r.message||'计划任务已卸载');
+  }catch(e){toast('操作失败：'+e.message);}finally{setBusy(false);}
+};
+$('btnStop').onclick=async()=>{
+  if(!confirm('关闭本地控制台？（不影响每周日的计划任务）'))return;
+  try{await api('/api/shutdown',{method:'POST'});}catch{}
+  $('modeTag').className='mode-tag static';$('modeTag').textContent='已关闭';toast('本地服务已关闭',8000);
+};
+window.addEventListener('resize',()=>{if(DATA&&$('tab-overview').classList.contains('active'))drawTrend(DATA.trend||[]);});
+
+initModeUI();
+if(DATA)render(DATA);
+if(IS_HTTP)api('/api/status').then(render).catch(()=>{});
+})();
+</script>
+</body>
+</html>

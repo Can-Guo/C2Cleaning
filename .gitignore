@@ -1,0 +1,22 @@
+# Runtime logs
+*-log*.txt
+*.log
+*.old
+
+# Generated snapshots & local machine state
+dashboard-data.js
+last-dryrun.json
+last-user-run.json
+dism-last-date.txt
+
+# Local backups / archives / session dumps
+*.zip
+*.zstd
+*.jsonl
+session-*.json
+C盘清理_对话上下文.md
+
+# OS / editor clutter
+Thumbs.db
+Desktop.ini
+.DS_Store

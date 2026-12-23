@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "task": {
+    "path": "\\C-Cleanup\\",
+    "name": "C盘定期清理",
+    "enabled": true,
+    "frequency": "Weekly",
+    "dayOfWeek": "Sunday",
+    "time": "20:00"
+  },
+  "theme": {
+    "accent": "blue",
+    "mode": "auto"
+  },
+  "thresholds": {
+    "warnFreeGB": 12,
+    "cautionFreeGB": 20,
+    "dismThresholdGB": 20,
+    "dismEveryDays": 90,
+    "minCleanSizeMB": 5,
+    "logMaxKB": 300
+  },
+  "categories": {
+    "temp": true,
+    "pkg": true,
+    "edge": true,
+    "chrome": true,
+    "jianying": true,
+    "doubao": true,
+    "lark": true,
+    "wechat": true,
+    "dreamina": true,
+    "editors": true,
+    "updaters": true,
+    "packages": true,
+    "recycle": true,
+    "other": true
+  },
+  "protectPaths": []
+}
