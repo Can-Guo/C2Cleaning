@@ -18,6 +18,8 @@ $psFiles = @(
     'src\core\cleanup-system.ps1',
     'src\core\cleanup-periodic.ps1',
     'src\core\scan-radar.ps1',
+    'src\core\scan-migration.ps1',
+    'src\core\quarantine.ps1',
     'src\core\build-dashboard.ps1',
     'scripts\install-task.ps1',
     'scripts\start-cleanup.ps1',
@@ -36,12 +38,13 @@ foreach ($rel in $psFiles) {
     else { Pass "PS1 BOM + AST OK: $rel" }
 }
 
-# 2. config.json check
+# 2. config.json + LICENSE check
 try {
     $cfg = [System.IO.File]::ReadAllText((Join-Path $rootDir 'config.json'), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
     if ($cfg.thresholds -and $cfg.categories -and $cfg.task) { Pass 'config.json schema OK' }
     else { Fail 'config.json missing required sections' }
 } catch { Fail "config.json invalid: $($_.Exception.Message)" }
+if (Test-Path -LiteralPath (Join-Path $rootDir 'LICENSE')) { Pass 'LICENSE present (MIT)' } else { Fail 'Missing LICENSE file' }
 
 # 2.5 rules/*.json rule packs check
 $rulesDir = Join-Path $rootDir 'rules'

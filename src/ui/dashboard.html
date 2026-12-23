@@ -243,7 +243,7 @@ footer a:hover{text-decoration:underline}
     <div class="brand">
       <div class="brand-dot">C:</div>
       <span class="brand-title">C2Cleaning</span>
-      <span id="verTag" class="ver-tag">v1.4.0</span>
+      <span id="verTag" class="ver-tag">v2.0.0</span>
       <span id="modeTag" class="mode-tag static">静态快照</span>
     </div>
     <div class="top-tools">
@@ -398,6 +398,22 @@ footer a:hover{text-decoration:underline}
         </table>
       </div>
     </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <h2>治本迁移体检（开发者 / AI / 系统大户）</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <small id="migMeta">只读检测 hiberfil.sys、pagefile、uv/pip/npm/HF/Ollama、WSL 虚拟盘</small>
+          <button id="btnMigScan" type="button" class="btn primary sm">体检扫描</button>
+        </div>
+      </div>
+      <div class="tscroll" style="max-height:320px">
+        <table>
+          <thead><tr><th>风险</th><th>项目与建议</th><th class="num">大小</th><th>治本命令</th></tr></thead>
+          <tbody id="migBody"><tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">点击「体检扫描」获取一键复制的迁出/瘦身建议</td></tr></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <section id="tab-manifest" class="panel">
@@ -441,6 +457,19 @@ footer a:hover{text-decoration:underline}
         <table>
           <thead><tr><th>时间</th><th class="num">起始</th><th class="num">结束</th><th class="num">净增</th><th class="num">用户侧</th><th class="num">系统侧</th><th>DISM</th><th class="num">耗时</th></tr></thead>
           <tbody id="histBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <h2>软隔离区（7 天可逆恢复）</h2>
+        <button id="btnQPurgeAll" type="button" class="btn danger sm">清空全部</button>
+      </div>
+      <div class="tscroll" style="max-height:240px">
+        <table>
+          <thead><tr><th>批次时间</th><th>隔离目录</th><th class="num">项数</th><th class="num">大小</th><th>操作</th></tr></thead>
+          <tbody id="qBody"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px">隔离区为空（在清理确认弹窗或配置中开启「软隔离模式」）</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -488,6 +517,8 @@ footer a:hover{text-decoration:underline}
         <div class="field"><label>DISM 节流周期 (天)</label><input type="number" id="cDismDays" min="7" max="365"></div>
         <div class="field"><label>忽略小于 (MB)</label><input type="number" id="cMinMB" min="0" max="500"></div>
         <div class="field"><label>日志轮转 (KB)</label><input type="number" id="cLogKB" min="50" max="5000"></div>
+        <div class="field"><label>软隔离保留 (天)</label><input type="number" id="cQDays" min="1" max="90"></div>
+        <div class="field"><label>默认软隔离清理</label><select id="cQEnabled"><option value="false">关闭（直接删除）</option><option value="true">开启（移入隔离区）</option></select></div>
       </div>
 
       <div class="sec-bar">
@@ -538,8 +569,10 @@ footer a:hover{text-decoration:underline}
         </div>
       </div>
       <div class="doc-meta">
-        <span class="badge accent" id="docVer">v1.4.0</span>
+        <span class="badge accent" id="docVer">v2.0.0</span>
         <a id="docRepoLink" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">github.com/Can-Guo/C2Cleaning ↗</a>
+        <span style="color:var(--muted)">·</span>
+        <span class="badge neutral">MIT License</span>
         <span style="color:var(--muted)">·</span>
         <span id="docCopy">© 2026 Can-Guo</span>
       </div>
@@ -550,14 +583,14 @@ footer a:hover{text-decoration:underline}
 
   <footer>
     <div class="f-row">
-      <strong id="fVer">C2Cleaning v1.4.0</strong>
+      <strong id="fVer">C2Cleaning v2.0.0</strong>
       <span>·</span>
       <a id="fRepo" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">GitHub: Can-Guo/C2Cleaning ↗</a>
       <span>·</span>
       <a href="#docs" id="fDocsLink">文档指南</a>
     </div>
     <div class="f-row" style="font-size:11.5px">
-      <span id="fCopy">© 2026 Can-Guo</span>
+      <span id="fCopy">© 2026 Can-Guo · MIT License</span>
       <span>·</span>
       <span>零依赖原生 HTML/CSS/SVG · 仅本机运行 · 清理前请自行备份重要数据</span>
     </div>
@@ -579,8 +612,12 @@ footer a:hover{text-decoration:underline}
       <div id="mContent"></div>
     </div>
     <div class="modal-f">
-      <div style="display:flex;gap:8px;align-items:center">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <button id="mRescan" class="btn sm">重新扫描</button>
+        <label class="quick-sw" title="先移至非 C 盘或本地隔离区保留，可一键恢复">
+          <input type="checkbox" id="mQuarantine" class="m-chk">
+          <span>软隔离（可逆）</span>
+        </label>
         <span id="mTotal" style="font-size:12.5px;color:var(--muted)"></span>
       </div>
       <div style="display:flex;gap:8px">
@@ -636,7 +673,7 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
 });
 
 function setBusy(on,msg){
-  ['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave','btnRefresh','btnRadar','mGo','mRescan','quickTaskToggle','catAll','catSafe','catNone'].forEach(id=>{
+  ['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave','btnRefresh','btnRadar','btnMigScan','btnQPurgeAll','mGo','mRescan','quickTaskToggle','catAll','catSafe','catNone'].forEach(id=>{
     const el=$(id);if(el)el.disabled=!IS_HTTP||on;
   });
   if(on&&msg)toast(msg,60000);
@@ -651,20 +688,20 @@ async function api(path,opts={}){
 function initModeUI(){
   const tag=$('modeTag');
   if(IS_HTTP){tag.className='mode-tag';tag.textContent='本地控制台';$('staticNotice').classList.remove('show');$('btnStop').style.display='grid';}
-  else{tag.className='mode-tag static';tag.textContent='静态快照';$('staticNotice').classList.add('show');['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave','btnRadar','quickTaskToggle','catAll','catSafe','catNone'].forEach(id=>$(id).disabled=true);}
+  else{tag.className='mode-tag static';tag.textContent='静态快照';$('staticNotice').classList.add('show');['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave','btnRadar','btnMigScan','btnQPurgeAll','quickTaskToggle','catAll','catSafe','catNone'].forEach(id=>$(id).disabled=true);}
 }
 
 function render(d){
   DATA=d;
   const meta=d.meta||{};
-  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v1.4.0';
+  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v2.0.0';
   const repoUrl=meta.repoUrl||'https://github.com/Can-Guo/C2Cleaning';
   const copyTxt=meta.copyright||'© 2026 Can-Guo';
   $('verTag').textContent=ver;$('docVer').textContent=ver;
   $('fVer').textContent=`${meta.name||'C2Cleaning'} ${ver}`;
   $('docRepoLink').href=repoUrl;$('docRepoLink').textContent=repoUrl.replace(/^https?:\/\//,'')+' ↗';
   $('fRepo').href=repoUrl;$('fRepo').textContent='GitHub: '+repoUrl.replace(/^https?:\/\/github\.com\//,'')+' ↗';
-  $('docCopy').textContent=copyTxt;$('fCopy').textContent=copyTxt;
+  $('docCopy').textContent=copyTxt;$('fCopy').textContent=`${copyTxt} · ${meta.license||'MIT'} License`;
   if(!README_RAW&&d.readme)README_RAW=d.readme;
   if(!localStorage.getItem('cleanup_accent')&&d.config?.theme?.accent)applyAccent(d.config.theme.accent);
   $('hostInfo').textContent=`${d.host||'LOCAL'} · ${d.user||''}`;
@@ -717,6 +754,8 @@ function render(d){
   drawBreakdown(d);
   drawGrowth(d.growthDiff);
   drawRadar(d.radar);
+  drawMigration(d.migration);
+  drawQuarantine(d.quarantineBatches||[]);
   drawManifest(d);
   drawHistory(runs);
   drawConfig(d);
@@ -803,6 +842,36 @@ $('btnRadar').onclick=async()=>{
   }catch(e){toast('扫描失败：'+e.message);}finally{setBusy(false);}
 };
 
+function drawMigration(mig){
+  const mb=$('migBody');
+  if(!mig){$('migMeta').textContent='只读检测 hiberfil.sys、pagefile、uv/pip/npm/HF/Ollama、WSL 虚拟盘';return;}
+  $('migMeta').textContent=`${mig.timestamp||''} · 发现 ${mig.count||0} 项 · 推荐目标盘 ${mig.targetDrive||'D:'}`;
+  mb.innerHTML=(mig.findings||[]).length?(mig.findings||[]).map(x=>`<tr><td>${riskBadge(x.risk||'low')}</td><td><strong>${esc(x.title)}</strong><div class="mono">${esc(x.path)}</div><div style="font-size:11px;color:var(--muted)">${esc(x.advice||'')}</div></td><td class="num">${fmtSz(x.sizeGB)}</td><td style="white-space:nowrap"><button type="button" class="btn xs" onclick="window.__copyCmd(${JSON.stringify(x.command||'').replace(/"/g,'&quot;')})">复制命令</button></td></tr>`).join(''):'<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px">暂未发现明显可迁出大户，C 盘环境健康！</td></tr>';
+}
+window.__copyCmd=async cmd=>{
+  try{await navigator.clipboard.writeText(cmd);toast('已复制命令：'+cmd);}catch{toast('复制失败：'+cmd,5000);}
+};
+$('btnMigScan').onclick=async()=>{
+  if(!IS_HTTP)return;setBusy(true,'正在只读体检系统与开发缓存…');
+  try{const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'migration'})});render(r.status);toast(r.message||'体检完成');}
+  catch(e){toast('体检失败：'+e.message);}finally{setBusy(false);}
+};
+
+function drawQuarantine(list){
+  const qb=$('qBody');
+  $('btnQPurgeAll').disabled=!IS_HTTP||!list.length;
+  qb.innerHTML=list.length?[...list].reverse().map(b=>`<tr><td><strong>${esc(b.timestamp||'')}</strong></td><td class="mono">${esc(b.dir||'')}</td><td class="num">${b.itemCount||0}</td><td class="num">${fmtSz(b.totalGB)}</td><td style="white-space:nowrap;display:flex;gap:6px"><button type="button" class="btn xs on" ${IS_HTTP?`onclick="window.__qAct('quarantine-restore','${esc(b.id)}')"`:'disabled'}>恢复</button><button type="button" class="btn xs" style="color:var(--bad)" ${IS_HTTP?`onclick="window.__qAct('quarantine-purge','${esc(b.id)}')"`:'disabled'}>清空</button></td></tr>`).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px">隔离区为空（在清理确认弹窗或配置中开启「软隔离模式」）</td></tr>';
+}
+window.__qAct=async(act,bid)=>{
+  if(!IS_HTTP)return;
+  const label=act==='quarantine-restore'?'恢复该隔离批次到原位置':'彻底删除该隔离批次（不可撤销）';
+  if(!confirm(`确认${label}？`))return;
+  setBusy(true,act==='quarantine-restore'?'正在恢复隔离文件…':'正在彻底清空隔离批次…');
+  try{const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:act,batchId:bid})});render(r.status);toast(r.message||'完成');}
+  catch(e){toast('操作失败：'+e.message);}finally{setBusy(false);}
+};
+$('btnQPurgeAll').onclick=()=>window.__qAct('quarantine-purge','all');
+
 function drawManifest(d){
   const L=d.categoryLabels||{},sel=$('fCat'),cv=sel.value;
   sel.innerHTML='<option value="">全部分类</option>'+Object.entries(L).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
@@ -842,6 +911,7 @@ function drawConfig(d){
   $('cWarn').value=th.warnFreeGB??12;$('cCaution').value=th.cautionFreeGB??20;
   $('cDismGB').value=th.dismThresholdGB??20;$('cDismDays').value=th.dismEveryDays??90;
   $('cMinMB').value=th.minCleanSizeMB??5;$('cLogKB').value=th.logMaxKB??300;
+  $('cQDays').value=c.quarantine?.retentionDays??7;$('cQEnabled').value=c.quarantine?.enabled?'true':'false';
   $('cProtect').value=(c.protectPaths||[]).join('\n');
   $('catGrid').innerHTML=Object.entries(L).map(([k,v])=>`<label class="sw-row"><span>${esc(v)}</span><span class="toggle"><input type="checkbox" data-cat="${esc(k)}" ${cats[k]===false?'':'checked'}><span></span></span></label>`).join('');
 }
@@ -869,6 +939,7 @@ function collectConfig(){
     version:1,
     task:{path:DATA?.config?.task?.path||'\\C-Cleanup\\',name:DATA?.config?.task?.name||'C盘定期清理',enabled:$('tEnabled').value==='true',frequency:$('tFreq').value,dayOfWeek:$('tDay').value,time:$('tTime').value||'20:00'},
     theme:{accent:document.documentElement.getAttribute('data-accent')||'blue',mode:document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'},
+    quarantine:{enabled:$('cQEnabled').value==='true',rootDir:DATA?.config?.quarantine?.rootDir||'',retentionDays:Math.max(1,+$('cQDays').value||7)},
     thresholds:{warnFreeGB:+$('cWarn').value||12,cautionFreeGB:+$('cCaution').value||20,dismThresholdGB:+$('cDismGB').value||20,dismEveryDays:+$('cDismDays').value||90,minCleanSizeMB:Math.max(0,+$('cMinMB').value||0),logMaxKB:Math.max(50,+$('cLogKB').value||300)},
     categories,protectPaths:$('cProtect').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
   };
@@ -911,6 +982,7 @@ function renderModal(action){
       return `<tr class="${skipped?'excluded':''}"><td>${riskBadge(x.risk||'low')}</td><td><strong>${esc(x.label)}</strong><div class="mono">${esc(x.path)}</div><div style="font-size:11px;color:var(--muted)">${esc(x.note||'')}</div></td><td><span class="badge ${skipped?'ok':'neutral'}">${esc(x.kind)}</span></td><td class="num">${fmtSz(x.sizeGB)}</td><td class="chk-col"><input type="checkbox" class="m-chk m-chk-s" data-id="${esc(x.id||'')}" data-gb="${+x.sizeGB>0?+x.sizeGB:0}" ${skipped?'disabled':'checked'} aria-label="包含 ${esc(x.label)}"></td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
+  const mQ=$('mQuarantine');if(mQ)mQ.checked=!!DATA?.config?.quarantine?.enabled;
   $('mContent').innerHTML=h;$('confirmBg').classList.add('open');
   const uAll=$('chkAllU');if(uAll)uAll.onchange=e=>{document.querySelectorAll('.m-chk-u').forEach(c=>c.checked=e.target.checked);updateModalSelection();};
   const sAll=$('chkAllS');if(sAll)sAll.onchange=e=>{document.querySelectorAll('.m-chk-s:not(:disabled)').forEach(c=>c.checked=e.target.checked);updateModalSelection();};
@@ -947,10 +1019,11 @@ $('mGo').onclick=async()=>{
   const excludeUserPaths=[...document.querySelectorAll('.m-chk-u')].filter(c=>!c.checked).map(c=>c.dataset.path).filter(Boolean);
   const excludeSystemIds=act==='clean-full'?[...document.querySelectorAll('.m-chk-s:not(:disabled)')].filter(c=>!c.checked).map(c=>c.dataset.id).filter(Boolean):[];
   const skipRecycleBin=excludeSystemIds.includes('recycle');
+  const quarantine=!!$('mQuarantine')?.checked;
   closeModal();
-  setBusy(true,act==='clean-full'?'已请求 UAC 授权，正在执行完整清理…':'正在清理用户侧缓存…');
+  setBusy(true,act==='clean-full'?'已请求 UAC 授权，正在执行完整清理…':(quarantine?'正在将勾选项目移入软隔离区…':'正在清理用户侧缓存…'));
   try{
-    const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:act,excludeUserPaths,excludeSystemIds,skipRecycleBin})});
+    const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:act,excludeUserPaths,excludeSystemIds,skipRecycleBin,quarantine})});
     render(r.status);toast(r.message||'清理完成');
   }catch(e){toast('操作失败：'+e.message);}finally{setBusy(false);}
 };

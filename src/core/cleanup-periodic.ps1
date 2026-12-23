@@ -15,6 +15,7 @@ param(
     [string]$ExcludeUserFile = '',
     [string]$ExcludeSystemFile = '',
     [switch]$SkipRecycleBin,
+    [switch]$Quarantine,
     [switch]$TestToast,
     [switch]$Quiet
 )
@@ -132,6 +133,7 @@ if (Test-Path -LiteralPath $userScript) {
     $userArgs = @()
     if (-not [string]::IsNullOrWhiteSpace($ExcludeUserFile)) { $userArgs += @('-ExcludeFile', $ExcludeUserFile) }
     if ($SkipRecycleBin) { $userArgs += '-SkipRecycleBin' }
+    if ($Quarantine) { $userArgs += '-Quarantine' }
     $rc = Invoke-PS1 -File $userScript -Arguments $userArgs
     $f1 = Get-FreeGB
     Write-Log ("[用户侧] 完成(exit={0})，释放 {1:N3} GB -> 可用 {2} GB" -f $rc, ($f1 - $f0), $f1)

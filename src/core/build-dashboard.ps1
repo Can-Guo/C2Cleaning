@@ -340,6 +340,22 @@ if (Test-Path -LiteralPath $radarPath) {
     try { $radar = [System.IO.File]::ReadAllText($radarPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch {}
 }
 
+# 8.7 读取隔离区批次列表 & 治本迁移体检结果
+$qBatches = New-Object System.Collections.Generic.List[object]
+$qIndexPath = Join-Path $historyDir 'quarantine-index.json'
+if (Test-Path -LiteralPath $qIndexPath) {
+    try {
+        $rawQ = [System.IO.File]::ReadAllText($qIndexPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($qb in $rawQ) { if ($qb -and $qb.id) { $qBatches.Add($qb) } }
+    } catch {}
+}
+
+$migration = $null
+$migPath = Join-Path $historyDir 'last-migration.json'
+if (Test-Path -LiteralPath $migPath) {
+    try { $migration = [System.IO.File]::ReadAllText($migPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch {}
+}
+
 $readmePath = Join-Path $rootDir 'README.md'
 $readmeText = ''
 if (Test-Path -LiteralPath $readmePath) {
@@ -347,22 +363,25 @@ if (Test-Path -LiteralPath $readmePath) {
 }
 
 $payload = [ordered]@{
-    generatedAt    = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
-    host           = $env:COMPUTERNAME
-    user           = $env:USERNAME
-    rootDir        = $rootDir
-    meta           = [ordered]@{
+    generatedAt       = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    host              = $env:COMPUTERNAME
+    user              = $env:USERNAME
+    rootDir           = $rootDir
+    meta              = [ordered]@{
         name      = 'C2Cleaning'
-        version   = '1.4.0'
+        version   = '2.0.0'
         repoUrl   = 'https://github.com/Can-Guo/C2Cleaning'
         copyright = '© 2026 Can-Guo'
+        license   = 'MIT'
     }
-    rulesSummary   = [ordered]@{
+    rulesSummary      = [ordered]@{
         packs = $packCount
         rules = $ruleCount
     }
-    growthDiff     = $growthDiff
-    radar          = $radar
+    growthDiff        = $growthDiff
+    radar             = $radar
+    quarantineBatches = $qBatches.ToArray()
+    migration         = $migration
     readme         = $readmeText
     disk           = [ordered]@{
         drive = 'C:'; totalGB = $totalGB; usedGB = $usedGB; freeGB = $freeGB

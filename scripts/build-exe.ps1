@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '1.4.0'
+    [string]$Version = '2.0.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,6 +34,7 @@ try {
         '打开可视化控制台.cmd',
         '启动C盘清理.cmd',
         'config.json',
+        'LICENSE',
         'README.md',
         'src\ui\dashboard.html',
         'src\core\cleanup-user.ps1',
@@ -41,6 +42,8 @@ try {
         'src\core\cleanup-periodic.ps1',
         'src\core\build-dashboard.ps1',
         'src\core\scan-radar.ps1',
+        'src\core\scan-migration.ps1',
+        'src\core\quarantine.ps1',
         'scripts\start-ui.ps1',
         'scripts\start-cleanup.ps1',
         'scripts\install-task.ps1'

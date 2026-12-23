@@ -12,6 +12,11 @@
     "accent": "blue",
     "mode": "auto"
   },
+  "quarantine": {
+    "enabled": false,
+    "rootDir": "",
+    "retentionDays": 7
+  },
   "thresholds": {
     "warnFreeGB": 12,
     "cautionFreeGB": 20,

@@ -11,7 +11,8 @@
 param(
     [switch]$DryRun,
     [string]$ExcludeFile = '',
-    [switch]$SkipRecycleBin
+    [switch]$SkipRecycleBin,
+    [switch]$Quarantine
 )
 
 $ErrorActionPreference = 'Continue'
@@ -35,6 +36,69 @@ if (Test-Path -LiteralPath $configPath) {
 $logMaxKB = 300
 $minCleanSizeGB = 0.005
 $protectPaths = @()
+$useQuarantine = [bool]$Quarantine
+$qRetentionDays = 7
+$qRootCustom = ''
+if ($cfg -and $cfg.quarantine) {
+    if (-not $PSBoundParameters.ContainsKey('Quarantine') -and $null -ne $cfg.quarantine.enabled) {
+        $useQuarantine = [bool]$cfg.quarantine.enabled
+    }
+    if ($null -ne $cfg.quarantine.retentionDays -and [int]$cfg.quarantine.retentionDays -ge 1) {
+        $qRetentionDays = [int]$cfg.quarantine.retentionDays
+    }
+    if ($cfg.quarantine.rootDir) { $qRootCustom = [string]$cfg.quarantine.rootDir }
+}
+$qBatchId = (Get-Date -Format 'yyyyMMdd-HHmmss')
+$qRootDir = if (-not [string]::IsNullOrWhiteSpace($qRootCustom)) { $qRootCustom } else {
+    $altDrive = $null
+    try {
+        $altDrive = [System.IO.DriveInfo]::GetDrives() |
+            Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' -and $_.Name -notmatch '^C:' } |
+            Sort-Object -Property AvailableFreeSpace -Descending |
+            Select-Object -First 1
+    } catch {}
+    if ($altDrive) { Join-Path ($altDrive.Name.TrimEnd('\')) 'C2Cleaning_Quarantine' } else { Join-Path $historyDir 'quarantine' }
+}
+$qBatchDir = Join-Path $qRootDir $qBatchId
+$qMovedItems = New-Object System.Collections.Generic.List[object]
+
+function Move-ToQuarantine {
+    param([string]$SourcePath, [string]$ItemId, [string]$Label, [double]$SizeGB)
+    try {
+        if (-not (Test-Path -LiteralPath $qBatchDir)) { New-Item -ItemType Directory -Path $qBatchDir -Force | Out-Null }
+        $safeName = ($ItemId -replace '[^A-Za-z0-9._-]', '_')
+        if ([string]::IsNullOrWhiteSpace($safeName)) { $safeName = [guid]::NewGuid().ToString('N').Substring(0, 8) }
+        $destPath = Join-Path $qBatchDir $safeName
+        $srcItem = Get-Item -LiteralPath $SourcePath -Force -ErrorAction Stop
+        $srcRoot = [System.IO.Path]::GetPathRoot($SourcePath).ToLowerInvariant()
+        $dstRoot = [System.IO.Path]::GetPathRoot($destPath).ToLowerInvariant()
+        if ($srcItem.PSIsContainer) {
+            New-Item -ItemType Directory -Path $destPath -Force | Out-Null
+            Get-ChildItem -LiteralPath $SourcePath -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                $childDst = Join-Path $destPath $_.Name
+                if ($srcRoot -eq $dstRoot) {
+                    Move-Item -LiteralPath $_.FullName -Destination $childDst -Force -ErrorAction SilentlyContinue
+                } else {
+                    Copy-Item -LiteralPath $_.FullName -Destination $childDst -Recurse -Force -ErrorAction SilentlyContinue
+                    Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+                }
+            }
+        } else {
+            if ($srcRoot -eq $dstRoot) {
+                Move-Item -LiteralPath $SourcePath -Destination $destPath -Force -ErrorAction Stop
+            } else {
+                Copy-Item -LiteralPath $SourcePath -Destination $destPath -Force -ErrorAction Stop
+                Remove-Item -LiteralPath $SourcePath -Force -ErrorAction Stop
+            }
+        }
+        $qMovedItems.Add([pscustomobject]@{
+            id = $ItemId; label = $Label; originalPath = $SourcePath; quarantinedPath = $destPath; sizeGB = $SizeGB
+        })
+        return $true
+    } catch {
+        return $false
+    }
+}
 if ($cfg -and $cfg.thresholds) {
     if ($null -ne $cfg.thresholds.logMaxKB -and [int]$cfg.thresholds.logMaxKB -ge 50) { $logMaxKB = [int]$cfg.thresholds.logMaxKB }
     if ($null -ne $cfg.thresholds.minCleanSizeMB -and [double]$cfg.thresholds.minCleanSizeMB -ge 0) { $minCleanSizeGB = [double]$cfg.thresholds.minCleanSizeMB / 1024.0 }
@@ -279,7 +343,11 @@ function Invoke-ContentClean {
         return $sz
     }
 
-    Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    if ($useQuarantine -and -not $DryRun) {
+        $null = Move-ToQuarantine -SourcePath $Path -ItemId $Target.Id -Label $Target.Label -SizeGB $sz
+    } else {
+        Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    }
     $after = SzGB $Path
     $freed = [math]::Round($sz - $after, 3)
     if ($freed -lt 0) { $freed = 0 }
@@ -349,6 +417,35 @@ foreach ($fr in $fileRules) {
 
 if ((-not $DryRun) -and (-not $SkipRecycleBin) -and (Test-CategoryEnabled 'recycle')) {
     try { Clear-RecycleBin -Force -DriveLetter C -ErrorAction SilentlyContinue } catch {}
+}
+
+# 保存隔离批次索引并自动清理过期隔离批次
+if (-not $DryRun) {
+    if ($useQuarantine -and $qMovedItems.Count -gt 0) {
+        try {
+            $qIndexPath = Join-Path $historyDir 'quarantine-index.json'
+            $qList = New-Object System.Collections.Generic.List[object]
+            if (Test-Path -LiteralPath $qIndexPath) {
+                $rawQ = [System.IO.File]::ReadAllText($qIndexPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                foreach ($qb in $rawQ) { if ($qb -and $qb.id) { $qList.Add($qb) } }
+            }
+            $qSum = [math]::Round((($qMovedItems | Measure-Object -Property sizeGB -Sum).Sum), 3)
+            $qList.Add([pscustomobject]@{
+                id        = $qBatchId
+                timestamp = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+                dir       = $qBatchDir
+                itemCount = $qMovedItems.Count
+                totalGB   = $qSum
+                items     = $qMovedItems.ToArray()
+            })
+            [System.IO.File]::WriteAllText($qIndexPath, (ConvertTo-Json -InputObject @($qList.ToArray()) -Depth 6), [System.Text.UTF8Encoding]::new($false))
+            Write-Log "[隔离区] 已将 $($qMovedItems.Count) 项移入软隔离：$qBatchDir（保留 $qRetentionDays 天可恢复）"
+        } catch {}
+    }
+    $qMgr = Join-Path $coreDir 'quarantine.ps1'
+    if (Test-Path -LiteralPath $qMgr) {
+        try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $qMgr -Action purge-expired -RetentionDays $qRetentionDays -Quiet | Out-Null } catch {}
+    }
 }
 
 $afterGB = Get-FreeGB

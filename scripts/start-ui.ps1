@@ -229,6 +229,20 @@ try {
                         & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-radar.ps1') | Out-Host
                         $msg = '大文件雷达只读扫描完成'
                     }
+                    'migration' {
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-migration.ps1') | Out-Host
+                        $msg = '治本迁移体检完成（只读，未改动任何系统设置）'
+                    }
+                    'quarantine-restore' {
+                        $bid = [string]$obj.batchId
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'quarantine.ps1') -Action restore -BatchId $bid | Out-Host
+                        $msg = "已恢复隔离批次 $bid"
+                    }
+                    'quarantine-purge' {
+                        $bid = [string]$obj.batchId
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'quarantine.ps1') -Action purge -BatchId $bid | Out-Host
+                        $msg = "已清空隔离批次 $bid"
+                    }
                     'open-folder' {
                         $targetPath = [string]$obj.path
                         if (-not [string]::IsNullOrWhiteSpace($targetPath) -and $targetPath -match '^[A-Za-z]:\\' -and (Test-Path -LiteralPath $targetPath)) {
@@ -254,6 +268,7 @@ try {
                             $cArgs += @('-ExcludeUserFile', $exUserFile)
                         }
                         if ($obj.skipRecycleBin) { $cArgs += '-SkipRecycleBin' }
+                        if ($obj.quarantine) { $cArgs += '-Quarantine' }
                         try {
                             & $psExe @cArgs | Out-Host
                             $skippedCnt = if ($obj.excludeUserPaths) { @($obj.excludeUserPaths).Count } else { 0 }
@@ -280,6 +295,7 @@ try {
                                 $argList += @('-ExcludeSystemFile', "`"$exSysFile`"")
                             }
                             if ($obj.skipRecycleBin) { $argList += '-SkipRecycleBin' }
+                            if ($obj.quarantine) { $argList += '-Quarantine' }
                             $p = Start-Process -FilePath $psExe -Verb RunAs -Wait -PassThru -ArgumentList $argList
                             $msg = "完整清理已结束 (exit=$($p.ExitCode))"
                         } catch { $ok = $false; $msg = "未获得管理员权限或已取消：$($_.Exception.Message)" }
