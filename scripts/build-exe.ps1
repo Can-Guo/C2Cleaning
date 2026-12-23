@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '1.3.0'
+    [string]$Version = '1.4.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,6 +40,7 @@ try {
         'src\core\cleanup-system.ps1',
         'src\core\cleanup-periodic.ps1',
         'src\core\build-dashboard.ps1',
+        'src\core\scan-radar.ps1',
         'scripts\start-ui.ps1',
         'scripts\start-cleanup.ps1',
         'scripts\install-task.ps1'

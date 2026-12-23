@@ -225,6 +225,24 @@ try {
                         & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'cleanup-user.ps1') -DryRun | Out-Host
                         $msg = '预览扫描完成（DryRun 未删除任何文件）'
                     }
+                    'radar' {
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-radar.ps1') | Out-Host
+                        $msg = '大文件雷达只读扫描完成'
+                    }
+                    'open-folder' {
+                        $targetPath = [string]$obj.path
+                        if (-not [string]::IsNullOrWhiteSpace($targetPath) -and $targetPath -match '^[A-Za-z]:\\' -and (Test-Path -LiteralPath $targetPath)) {
+                            $item = Get-Item -LiteralPath $targetPath -Force -ErrorAction SilentlyContinue
+                            if ($item -and -not $item.PSIsContainer) {
+                                Start-Process -FilePath 'explorer.exe' -ArgumentList @("/select,`"$targetPath`"") | Out-Null
+                            } else {
+                                Start-Process -FilePath 'explorer.exe' -ArgumentList @("`"$targetPath`"") | Out-Null
+                            }
+                            $msg = '已在资源管理器中定位'
+                        } else {
+                            $ok = $false; $msg = '目标路径不存在或不受支持'
+                        }
+                    }
                     'clean-user' {
                         $histDir = Join-Path $rootDir 'history'
                         if (-not (Test-Path -LiteralPath $histDir)) { New-Item -ItemType Directory -Path $histDir -Force | Out-Null }

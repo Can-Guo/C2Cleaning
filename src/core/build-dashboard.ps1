@@ -287,6 +287,59 @@ $logPeriodic = @(Read-TailLines 'periodic-cleanup-log.txt' 60)
 $logUser     = @(Read-TailLines 'cleanup-user-log.txt' 60)
 $logSystem   = @(Read-TailLines 'cleanup-system-log.txt' 60)
 
+# 8.5 计算「膨胀归因榜」Growth Diff（对比最近一次与最旧/上周快照）
+$growthDiff = $null
+$snapPath = Join-Path $historyDir 'growth-snapshots.json'
+if (Test-Path -LiteralPath $snapPath) {
+    try {
+        $rawSnaps = [System.IO.File]::ReadAllText($snapPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $allSnaps = New-Object System.Collections.Generic.List[object]
+        foreach ($rs in $rawSnaps) { if ($rs -and $rs.timestamp) { $allSnaps.Add($rs) } }
+        if ($allSnaps.Count -ge 2) {
+            $latest = $allSnaps[$allSnaps.Count - 1]
+            $base = $allSnaps[0]
+            try {
+                $cutoff = ([datetime]::ParseExact([string]$latest.timestamp, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)).AddDays(-7)
+                foreach ($s in $allSnaps) {
+                    $st = [datetime]::ParseExact([string]$s.timestamp, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+                    if ($st -ge $cutoff) { $base = $s; break }
+                }
+            } catch {}
+            $diffItems = New-Object System.Collections.Generic.List[object]
+            $keys = @{}
+            if ($base.items) { foreach ($p in $base.items.PSObject.Properties) { $keys[$p.Name] = $true } }
+            if ($latest.items) { foreach ($p in $latest.items.PSObject.Properties) { $keys[$p.Name] = $true } }
+            foreach ($k in $keys.Keys) {
+                $prev = if ($base.items -and $base.items.PSObject.Properties[$k]) { [double]$base.items.PSObject.Properties[$k].Value } else { 0.0 }
+                $curr = if ($latest.items -and $latest.items.PSObject.Properties[$k]) { [double]$latest.items.PSObject.Properties[$k].Value } else { 0.0 }
+                $delta = [math]::Round($curr - $prev, 3)
+                if ([math]::Abs($delta) -ge 0.005) {
+                    $diffItems.Add([pscustomobject]@{
+                        label   = [string]$k
+                        prevGB  = [math]::Round($prev, 3)
+                        currGB  = [math]::Round($curr, 3)
+                        deltaGB = $delta
+                    })
+                }
+            }
+            $growthDiff = [ordered]@{
+                fromTime    = [string]$base.timestamp
+                toTime      = [string]$latest.timestamp
+                freeDeltaGB = [math]::Round([double]$latest.freeGB - [double]$base.freeGB, 2)
+                snapCount   = $allSnaps.Count
+                items       = @($diffItems | Sort-Object -Property deltaGB -Descending | Select-Object -First 12)
+            }
+        }
+    } catch {}
+}
+
+# 8.6 读取只读「大文件雷达」快照
+$radar = $null
+$radarPath = Join-Path $historyDir 'last-radar.json'
+if (Test-Path -LiteralPath $radarPath) {
+    try { $radar = [System.IO.File]::ReadAllText($radarPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch {}
+}
+
 $readmePath = Join-Path $rootDir 'README.md'
 $readmeText = ''
 if (Test-Path -LiteralPath $readmePath) {
@@ -300,7 +353,7 @@ $payload = [ordered]@{
     rootDir        = $rootDir
     meta           = [ordered]@{
         name      = 'C2Cleaning'
-        version   = '1.3.0'
+        version   = '1.4.0'
         repoUrl   = 'https://github.com/Can-Guo/C2Cleaning'
         copyright = '© 2026 Can-Guo'
     }
@@ -308,6 +361,8 @@ $payload = [ordered]@{
         packs = $packCount
         rules = $ruleCount
     }
+    growthDiff     = $growthDiff
+    radar          = $radar
     readme         = $readmeText
     disk           = [ordered]@{
         drive = 'C:'; totalGB = $totalGB; usedGB = $usedGB; freeGB = $freeGB

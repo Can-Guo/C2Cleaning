@@ -373,6 +373,33 @@ try {
     [System.IO.File]::WriteAllText($jsonFile, ($summaryObj | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
 } catch {}
 
+# 追加轻量膨胀快照 history/growth-snapshots.json（保留最近 14 条，供「本周膨胀榜」Growth Diff 使用）
+try {
+    $snapPath = Join-Path $historyDir 'growth-snapshots.json'
+    $snaps = New-Object System.Collections.Generic.List[object]
+    if (Test-Path -LiteralPath $snapPath) {
+        $existing = [System.IO.File]::ReadAllText($snapPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($e in @($existing)) { if ($e -and $e.timestamp) { $snaps.Add($e) } }
+    }
+    $catMap = @{}
+    foreach ($it in $items) {
+        $k = [string]$it.label
+        $v = [double]$it.beforeGB
+        if ($catMap.ContainsKey($k)) { $catMap[$k] = [math]::Round($catMap[$k] + $v, 3) }
+        else { $catMap[$k] = [math]::Round($v, 3) }
+    }
+    $snapEntry = [ordered]@{
+        timestamp = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+        freeGB    = $freeStart
+        totalGB   = $totalRounded
+        dryRun    = [bool]$DryRun
+        items     = $catMap
+    }
+    $snaps.Add([pscustomobject]$snapEntry)
+    $keep = if ($snaps.Count -gt 14) { @($snaps | Select-Object -Last 14) } else { $snaps.ToArray() }
+    [System.IO.File]::WriteAllText($snapPath, (ConvertTo-Json -InputObject @($keep) -Depth 5), [System.Text.UTF8Encoding]::new($false))
+} catch {}
+
 if ($DryRun) {
     $lockNote = if ($activeLockList.Count -gt 0) { " | 检测到运行中进程: $($activeLockList -join ', ')" } else { '' }
     Write-Log "==== 预览完成 | 预计可释放合计 $totalRounded GB | 命中 $($items.Count) 项 | 耗时 ${elapsedSec}s$lockNote | 当前可用 $afterGB GB ===="

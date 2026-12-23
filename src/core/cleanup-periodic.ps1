@@ -15,6 +15,7 @@ param(
     [string]$ExcludeUserFile = '',
     [string]$ExcludeSystemFile = '',
     [switch]$SkipRecycleBin,
+    [switch]$TestToast,
     [switch]$Quiet
 )
 
@@ -84,6 +85,41 @@ function Invoke-PS1 {
     } catch { return -1 }
 }
 
+function Send-LowSpaceToast {
+    param([string]$Title, [string]$Body)
+    try {
+        [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+        [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+        $escTitle = [System.Security.SecurityElement]::Escape($Title)
+        $escBody = [System.Security.SecurityElement]::Escape($Body)
+        $xmlText = "<toast><visual><binding template='ToastGeneric'><text>$escTitle</text><text>$escBody</text></binding></visual></toast>"
+        $doc = New-Object Windows.Data.Xml.Dom.XmlDocument
+        $doc.LoadXml($xmlText)
+        $toast = New-Object Windows.UI.Notifications.ToastNotification $doc
+        $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)
+        return $true
+    } catch {
+        try {
+            Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+            Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+            $ni = New-Object System.Windows.Forms.NotifyIcon
+            $ni.Icon = [System.Drawing.SystemIcons]::Warning
+            $ni.Visible = $true
+            $ni.ShowBalloonTip(6000, $Title, $Body, [System.Windows.Forms.ToolTipIcon]::Warning)
+            Start-Sleep -Seconds 2
+            $ni.Dispose()
+            return $true
+        } catch { return $false }
+    }
+}
+
+if ($TestToast) {
+    $ok = Send-LowSpaceToast -Title 'C2Cleaning 测试提醒' -Body ("当前 C 盘可用 {0} GB（低于阈值时将自动弹出此类通知）" -f (Get-FreeGB))
+    Write-Host "Toast sent=$ok"
+    exit 0
+}
+
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $freeStart = Get-FreeGB
 $started = Get-Date
@@ -132,6 +168,7 @@ $dur = [int][math]::Round(((Get-Date) - $started).TotalSeconds, 0)
 Write-Log ("==== 结束 | 可用 {0} GB（净增 {1:N3} GB）| 用时 {2}s ====" -f $freeEnd, ($freeEnd - $freeStart), $dur)
 if ($freeEnd -lt $warnFreeGB) {
     Write-Log "警告：C 盘可用空间低于 $warnFreeGB GB！请打开可视化控制台执行完整清理。"
+    $null = Send-LowSpaceToast -Title 'C 盘空间告警（C2Cleaning）' -Body "清理后 C 盘仅剩 $freeEnd GB（低于 $warnFreeGB GB），请打开控制台使用「大文件雷达」排查。"
 }
 
 # 3) 自动更新仪表盘快照

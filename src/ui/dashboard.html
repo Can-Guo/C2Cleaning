@@ -243,7 +243,7 @@ footer a:hover{text-decoration:underline}
     <div class="brand">
       <div class="brand-dot">C:</div>
       <span class="brand-title">C2Cleaning</span>
-      <span id="verTag" class="ver-tag">v1.3.0</span>
+      <span id="verTag" class="ver-tag">v1.4.0</span>
       <span id="modeTag" class="mode-tag static">静态快照</span>
     </div>
     <div class="top-tools">
@@ -340,6 +340,7 @@ footer a:hover{text-decoration:underline}
   <nav class="tabs">
     <button class="tab active" data-tab="overview">总览</button>
     <button class="tab" data-tab="manifest">待清理清单</button>
+    <button class="tab" data-tab="radar">大文件雷达</button>
     <button class="tab" data-tab="history">历史记录</button>
     <button class="tab" data-tab="schedule">周期与配置</button>
     <button class="tab" data-tab="logs">运行日志</button>
@@ -355,6 +356,46 @@ footer a:hover{text-decoration:underline}
       <div class="card">
         <div class="card-head"><h2 id="bkTitle">空间释放构成</h2><small id="bkSub">—</small></div>
         <div class="bars" id="bkList"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <h2>膨胀归因榜（Growth Diff）</h2>
+        <small id="gdMeta">对比近 7 天快照，抓出是谁在涨</small>
+      </div>
+      <div id="gdBody" style="font-size:13px;color:var(--muted)">暂无足够快照，再运行一次扫描或清理后即可对比增量。</div>
+    </div>
+  </section>
+
+  <section id="tab-radar" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <h2>只读大文件雷达</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <small id="rdMeta">扫描用户目录，自动识别 OneDrive 云端占位</small>
+          <button id="btnRadar" type="button" class="btn primary sm">开始只读扫描</button>
+        </div>
+      </div>
+      <div class="safe-note">只读保护：雷达仅做统计与定位，<strong>绝不删除或修改任何未知文件</strong>；云端按需占位文件会单独标注（不占真实物理空间）。</div>
+      <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:14px">
+        <div class="kpi"><div class="kpi-l">扫描文件数</div><div class="kpi-v" id="rdFiles">—</div></div>
+        <div class="kpi"><div class="kpi-l">耗时</div><div class="kpi-v" id="rdTime">—</div></div>
+        <div class="kpi"><div class="kpi-l">跳过联接</div><div class="kpi-v" id="rdSkip">—</div></div>
+        <div class="kpi"><div class="kpi-l">云端占位（非物理）</div><div class="kpi-v" id="rdCloud">—</div></div>
+      </div>
+      <div class="sec-bar"><span class="sec-title">Top 大文件</span></div>
+      <div class="tscroll" style="max-height:300px">
+        <table>
+          <thead><tr><th>文件名与路径</th><th>修改日期</th><th class="num">大小</th><th style="width:90px">定位</th></tr></thead>
+          <tbody id="rdFilesBody"><tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">点击「开始只读扫描」生成榜单</td></tr></tbody>
+        </table>
+      </div>
+      <div class="sec-bar"><span class="sec-title">Top 大目录（物理占用）</span></div>
+      <div class="tscroll" style="max-height:240px">
+        <table>
+          <thead><tr><th>目录路径</th><th class="num">物理大小</th><th style="width:90px">定位</th></tr></thead>
+          <tbody id="rdDirsBody"><tr><td colspan="3" style="text-align:center;color:var(--muted);padding:20px">暂无数据</td></tr></tbody>
+        </table>
       </div>
     </div>
   </section>
@@ -497,7 +538,7 @@ footer a:hover{text-decoration:underline}
         </div>
       </div>
       <div class="doc-meta">
-        <span class="badge accent" id="docVer">v1.3.0</span>
+        <span class="badge accent" id="docVer">v1.4.0</span>
         <a id="docRepoLink" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">github.com/Can-Guo/C2Cleaning ↗</a>
         <span style="color:var(--muted)">·</span>
         <span id="docCopy">© 2026 Can-Guo</span>
@@ -509,7 +550,7 @@ footer a:hover{text-decoration:underline}
 
   <footer>
     <div class="f-row">
-      <strong id="fVer">C2Cleaning v1.3.0</strong>
+      <strong id="fVer">C2Cleaning v1.4.0</strong>
       <span>·</span>
       <a id="fRepo" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">GitHub: Can-Guo/C2Cleaning ↗</a>
       <span>·</span>
@@ -595,7 +636,7 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
 });
 
 function setBusy(on,msg){
-  ['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave','btnRefresh','mGo','mRescan','quickTaskToggle','catAll','catSafe','catNone'].forEach(id=>{
+  ['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave','btnRefresh','btnRadar','mGo','mRescan','quickTaskToggle','catAll','catSafe','catNone'].forEach(id=>{
     const el=$(id);if(el)el.disabled=!IS_HTTP||on;
   });
   if(on&&msg)toast(msg,60000);
@@ -610,13 +651,13 @@ async function api(path,opts={}){
 function initModeUI(){
   const tag=$('modeTag');
   if(IS_HTTP){tag.className='mode-tag';tag.textContent='本地控制台';$('staticNotice').classList.remove('show');$('btnStop').style.display='grid';}
-  else{tag.className='mode-tag static';tag.textContent='静态快照';$('staticNotice').classList.add('show');['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave','quickTaskToggle','catAll','catSafe','catNone'].forEach(id=>$(id).disabled=true);}
+  else{tag.className='mode-tag static';tag.textContent='静态快照';$('staticNotice').classList.add('show');['btnDryRun','btnCleanUser','btnCleanFull','btnTaskSync','btnTaskDel','btnSave','btnRadar','quickTaskToggle','catAll','catSafe','catNone'].forEach(id=>$(id).disabled=true);}
 }
 
 function render(d){
   DATA=d;
   const meta=d.meta||{};
-  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v1.3.0';
+  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v1.4.0';
   const repoUrl=meta.repoUrl||'https://github.com/Can-Guo/C2Cleaning';
   const copyTxt=meta.copyright||'© 2026 Can-Guo';
   $('verTag').textContent=ver;$('docVer').textContent=ver;
@@ -674,6 +715,8 @@ function render(d){
 
   drawTrend(d.trend||[]);
   drawBreakdown(d);
+  drawGrowth(d.growthDiff);
+  drawRadar(d.radar);
   drawManifest(d);
   drawHistory(runs);
   drawConfig(d);
@@ -724,6 +767,41 @@ function drawBreakdown(d){
   const mx=Math.max(.01,...rows.map(r=>r.gb));
   $('bkList').innerHTML=rows.length?rows.map(r=>`<div class="bar-row"><div class="bar-row-h"><span>${esc(r.name)}</span><strong>${fmtSz(r.gb)}</strong></div><div class="bar-bg"><div class="bar-fg" style="width:${(r.gb/mx*100).toFixed(1)}%"></div></div></div>`).join(''):'<div style="color:var(--muted);font-size:13px;padding:10px 0">暂无记录，点击「预览扫描」或执行一次清理后自动显示构成。</div>';
 }
+
+function drawGrowth(gd){
+  const el=$('gdBody'),meta=$('gdMeta');
+  if(!gd||!gd.items){meta.textContent='对比近 7 天快照，抓出是谁在涨';el.innerHTML='暂无足够快照，再运行一次扫描或清理后即可对比增量。';return;}
+  const fd=+gd.freeDeltaGB||0;
+  meta.textContent=`${gd.fromTime.slice(5,16)} → ${gd.toTime.slice(5,16)} · 可用变化 ${fd>=0?'+':''}${fmt(fd,2)} GB（共 ${gd.snapCount} 份快照）`;
+  if(!gd.items.length){el.innerHTML='区间内各缓存目录体积无明显变化（< 5 MB）。';return;}
+  el.innerHTML=`<div class="tscroll" style="max-height:220px"><table><thead><tr><th>项目</th><th class="num">上次</th><th class="num">最新</th><th class="num">变化</th></tr></thead><tbody>${gd.items.map(x=>`<tr><td><strong>${esc(x.label)}</strong></td><td class="num">${fmtSz(x.prevGB)}</td><td class="num">${fmtSz(x.currGB)}</td><td class="num" style="font-weight:600;color:${x.deltaGB>0?'var(--bad)':'var(--ok-text)'}">${x.deltaGB>0?'+':'-'}${fmtSz(Math.abs(x.deltaGB))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function drawRadar(rd){
+  if(!rd)return;
+  $('rdMeta').textContent=`${rd.timestamp||''} · 扫描根：${rd.scanRoot||''} · 阈值 ≥ ${rd.minFileMB||50} MB`;
+  $('rdFiles').textContent=Number(rd.scannedFiles||0).toLocaleString();
+  $('rdTime').textContent=`${fmt(rd.elapsedSec,2)}s`;
+  $('rdSkip').textContent=String(rd.skippedReparse||0);
+  $('rdCloud').textContent=`${rd.cloudOnlyFiles||0} 个 (${fmt(rd.cloudOnlyGB,2)} GB)`;
+  const fb=$('rdFilesBody');
+  fb.innerHTML=(rd.topFiles||[]).length?(rd.topFiles||[]).map(f=>`<tr><td><strong>${esc(f.name)}</strong>${f.cloudOnly?'<span class="lock-chip">云占位·非物理</span>':''}<div class="mono">${esc(f.path)}</div></td><td style="white-space:nowrap">${esc(f.modified||'')}</td><td class="num">${fmtSz(f.sizeGB)}</td><td><button type="button" class="btn xs" ${IS_HTTP?`onclick="window.__openLoc(${JSON.stringify(f.path).replace(/"/g,'&quot;')})"`:'disabled'}>打开</button></td></tr>`).join(''):'<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px">未发现超过阈值的大文件</td></tr>';
+  const db=$('rdDirsBody');
+  db.innerHTML=(rd.topDirs||[]).length?(rd.topDirs||[]).map(x=>`<tr><td class="mono">${esc(x.path)}</td><td class="num"><strong>${fmtSz(x.sizeGB)}</strong></td><td><button type="button" class="btn xs" ${IS_HTTP?`onclick="window.__openLoc(${JSON.stringify(x.path).replace(/"/g,'&quot;')})"`:'disabled'}>打开</button></td></tr>`).join(''):'<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:18px">暂无数据</td></tr>';
+}
+window.__openLoc=async p=>{
+  if(!IS_HTTP)return;
+  try{const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'open-folder',path:p})});toast(r.message||'已打开');}
+  catch(e){toast('打开失败：'+e.message);}
+};
+$('btnRadar').onclick=async()=>{
+  if(!IS_HTTP)return;
+  setBusy(true,'正在只读扫描用户目录大文件…');
+  try{
+    const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'radar'})});
+    render(r.status);toast(r.message||'大文件雷达扫描完成');
+  }catch(e){toast('扫描失败：'+e.message);}finally{setBusy(false);}
+};
 
 function drawManifest(d){
   const L=d.categoryLabels||{},sel=$('fCat'),cv=sel.value;

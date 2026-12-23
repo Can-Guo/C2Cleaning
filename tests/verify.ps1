@@ -17,6 +17,7 @@ $psFiles = @(
     'src\core\cleanup-user.ps1',
     'src\core\cleanup-system.ps1',
     'src\core\cleanup-periodic.ps1',
+    'src\core\scan-radar.ps1',
     'src\core\build-dashboard.ps1',
     'scripts\install-task.ps1',
     'scripts\start-cleanup.ps1',
