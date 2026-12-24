@@ -1,8 +1,29 @@
 [
   {
-    "version": "v2.3.0",
+    "version": "v2.3.1",
     "date": "2026-12-24",
     "tag": "latest",
+    "title": {
+      "zh": "中英文双语 README、全站完整英文适配与 UI 细节打磨",
+      "en": "Bilingual README, Full English UI Coverage & Liquid Glass Polish"
+    },
+    "items": {
+      "zh": [
+        "重构 README.md（简体中文）并新增完整 README.en.md（英文版），支持文档页内一键切换与 Markdown 居中徽章/锚点渲染",
+        "补齐全站 10 个标签页、9 张数据表头、所有下拉选项、规则备注、置信度依据及确认弹窗的中英文双语适配，并润色英文母语级文案",
+        "优化 UI 微交互：10 标签单行胶囊轨道、顶栏加载流光进度条、KPI 小卡快捷跳转、Esc 关闭弹窗及简约模式底部栏右对齐布局"
+      ],
+      "en": [
+        "Redesigned README.md (ZH) and added full README.en.md (EN) with in-app Docs language toggle and clean badge/anchor rendering",
+        "Completed full bilingual coverage across all 10 tabs, 9 table headers, dropdowns, rule notes, leftover reasons, modals, and native English copy",
+        "Polished micro-interactions: single-line 10-tab rail, topbar busy shimmer, clickable KPI jumps, Esc modal close, and aligned Simple Mode brief bar"
+      ]
+    }
+  },
+  {
+    "version": "v2.3.0",
+    "date": "2026-12-24",
+    "tag": "",
     "title": {
       "zh": "卸载残留雷达、桌面整理助手、后悔药还原点分级与增量极速扫描",
       "en": "Leftover Radar, Desktop Organizer, Tiered Restore Points & Incremental Scan"

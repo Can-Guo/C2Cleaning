@@ -546,6 +546,11 @@ $readmeText = ''
 if (Test-Path -LiteralPath $readmePath) {
     try { $readmeText = [System.IO.File]::ReadAllText($readmePath, [System.Text.Encoding]::UTF8) } catch {}
 }
+$readmeEnPath = Join-Path $rootDir 'README.en.md'
+$readmeEnText = ''
+if (Test-Path -LiteralPath $readmeEnPath) {
+    try { $readmeEnText = [System.IO.File]::ReadAllText($readmeEnPath, [System.Text.Encoding]::UTF8) } catch {}
+}
 
 $changelog = @()
 $clPath = Join-Path $rootDir 'CHANGELOG.json'
@@ -565,7 +570,7 @@ $payload = [ordered]@{
     rootDir           = $rootDir
     meta              = [ordered]@{
         name      = 'C2Cleaning'
-        version   = '2.3.0'
+        version   = '2.3.1'
         repoUrl   = 'https://github.com/Can-Guo/C2Cleaning'
         copyright = '© 2026 Can-Guo'
         license   = 'MIT'
@@ -585,6 +590,7 @@ $payload = [ordered]@{
     restorePoints     = $restorePoints.ToArray()
     changelog         = $changelog
     readme         = $readmeText
+    readmeEn       = $readmeEnText
     disk           = [ordered]@{
         drive = 'C:'; totalGB = $totalGB; usedGB = $usedGB; freeGB = $freeGB
         usedPct = $usedPct; freePct = $freePct; health = $health

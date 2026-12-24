@@ -122,7 +122,7 @@ function Read-HttpRequest {
         if ($n -le 0) { break }
         $bodyMs.Write($buf, 0, $n)
     }
-    return @{ Method = $method; Path = $path; Headers = $headers; Body = [System.Text.Encoding]::UTF8.GetString($bodyMs.ToArray()) }
+    return @{ Method = $method; Path = $path; RawTarget = $rawTarget; Headers = $headers; Body = [System.Text.Encoding]::UTF8.GetString($bodyMs.ToArray()) }
 }
 
 function Start-LoopbackListener {
@@ -179,7 +179,9 @@ try {
                 continue
             }
             if ($method -eq 'GET' -and $path -eq '/api/readme') {
-                $rmPath = Join-Path $rootDir 'README.md'
+                $rmFile = if ($req.RawTarget -match '[?&]lang=en\b') { 'README.en.md' } else { 'README.md' }
+                $rmPath = Join-Path $rootDir $rmFile
+                if (-not (Test-Path -LiteralPath $rmPath)) { $rmPath = Join-Path $rootDir 'README.md' }
                 $rmText = if (Test-Path -LiteralPath $rmPath) { [System.IO.File]::ReadAllText($rmPath, [System.Text.Encoding]::UTF8) } else { '' }
                 Send-HttpResponse -Stream $stream -StatusCode 200 -ContentType 'text/markdown; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($rmText))
                 continue

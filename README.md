@@ -1,212 +1,212 @@
-# C2Cleaning — 轻量化 Windows C 盘清理与可视化工具
+<div align="center">
 
-零依赖、纯 PowerShell 5.1 + 原生 HTML/CSS/SVG/JS（基于 `.NET TcpListener`，无需 Node.js、Python 或 `http.sys`）的 Windows C 盘缓存清理小工具。采用简洁克制的 Apple 风格界面，支持 **插件化规则库**、**风险分级与占用进程提示**、**清理前逐条勾选确认弹窗**、**本周膨胀归因榜（Growth Diff）**、**只读大文件雷达（识别 OneDrive 云占位）**、**低空间 Toast 提醒** 以及 **可选的 Windows 计划任务周期清理**。
+# C2Cleaning
+
+**轻量化 · 零依赖 · 可逆安全的 Windows C 盘清理与整理工具**
+
+纯 PowerShell 5.1 + 原生 HTML/CSS/SVG/JS（无需 Node.js、Python 或外部 CDN）
+
+**🇨🇳 简体中文** · [🇺🇸 English](README.en.md)
+
+[![Version](https://img.shields.io/badge/version-v2.3.1-blue)](CHANGELOG.json)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4)](#环境要求)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+</div>
+
+---
 
 > [!CAUTION]
-> **重要风险提示与备份声明**
+> **使用前请务必阅读：备份与风险声明**
 >
-> 1. **操作前请务必自行备份重要数据！** 在首次运行清理或启用自动周期任务前，请备份个人文档、桌面文件、下载内容、项目代码、剪辑工程草稿、聊天记录及未保存的工作文件；如计划执行管理员/系统级清理或 DISM 清理，强烈建议先在 Windows 中创建一次**系统还原点**。
-> 2. **存在数据丢失与系统回滚受限风险**：尽管脚本采用白名单子目录策略，但任何自动化删除工具在软件目录结构变化、路径异常、或存在未预期用户数据时都可能造成误删；清理应用缓存/沙箱可能导致部分软件需要重新登录、重新下载运行组件或短暂启动变慢；执行 `DISM /StartComponentCleanup /ResetBase` 会**永久移除已安装 Windows 更新的卸载/回滚能力**。
-> 3. **责任自负**：本仓库按“原样”（AS IS）提供，不作任何担保。请务必先使用只读的 **`DryRun` 预览扫描** 核对每一条待清理路径，确认无误后再执行清理。
+> 1. **先备份重要数据**：首次执行清理或开启定时任务前，请自行备份文档、桌面、下载、代码工程、剪辑草稿及聊天记录；执行管理员/系统级清理（L2/L3）前强烈建议确保 Windows **系统保护（还原点）** 已开启。
+> 2. **注意不可逆风险**：清理应用缓存可能导致部分软件重新登录或重建组件；**`DISM /StartComponentCleanup /ResetBase`（L3）会永久移除已安装 Windows 更新的回滚能力**。
+> 3. **先扫描再动手**：本工具按“原样”（AS IS）提供，请始终先运行只读的 **`增量扫描` / `重新扫描`** 并核对每条路径后再执行清理。
 
 ---
 
-## 一、目录结构
+## 目录
 
-```text
-C2Cleaning/
-├── 打开可视化控制台.cmd           # 推荐入口：启动本地 HTML 交互控制台
-├── 启动C盘清理.cmd               # 命令行交互菜单入口
-├── LICENSE                      # MIT License（© 2026 Can-Guo）
-├── config.json                  # 统一配置文件（周期、阈值、软隔离、分类开关、保护路径）
-├── rules/                       # 插件化 JSON 规则库（支持社区 PR 扩展新软件）
-│   ├── browsers.json            # Edge / Chrome 缓存规则
-│   ├── dev-ai.json              # 临时文件 / 包管理器 / 编辑器 / 动态更新器规则
-│   ├── cn-apps.json             # 常见国产办公与剪辑软件缓存规则
-│   └── system.json              # Windows 系统侧清理项与风险等级定义
-├── src/
-│   ├── launcher/Program.cs      # 零依赖单文件 EXE 启动器源码
-│   ├── ui/
-│   │   ├── dashboard.html       # 零依赖 Apple 风格 HTML UI（离线/在线双模）
-│   │   └── dashboard-data.js    # 运行时自动生成的数据快照（.gitignore 忽略）
-│   └── core/
-│       ├── cleanup-user.ps1     # L1 用户侧规则驱动清理（含占用进程检测与膨胀快照）
-│       ├── cleanup-system.ps1   # L2/L3 系统侧提权清理（WU/Panther/回收站/DISM）
-│       ├── cleanup-periodic.ps1 # 调度入口（用户侧 → 系统侧 → 低空间 Toast → 刷新仪表盘）
-│       ├── scan-radar.ps1       # 只读大文件雷达（跳过联接，区分 OneDrive 云占位）
-│       ├── scan-leftovers.ps1   # 卸载残留雷达（孤儿目录置信度评估 + 三模式清理）
-│       ├── organize-files.ps1   # 「归位」桌面与下载整理助手（可撤销整理 + 三模式清理）
-│       ├── restore-point.ps1    # 「后悔药」系统还原点管理（仅管理 [C2Cleaning] 标记）
-│       ├── scan-migration.ps1   # 只读治本迁移体检（hiberfil/pagefile/AI缓存/WSL）
-│       ├── quarantine.ps1       # 7 天软隔离可逆恢复与过期清理
-│       └── build-dashboard.ps1  # 汇总状态、Growth Diff、隔离区与迁移体检
-├── scripts/
-│   ├── start-ui.ps1             # 本地 TcpListener Web 服务（仅 127.0.0.1 + 随机令牌）
-│   ├── start-cleanup.ps1        # 命令行菜单逻辑
-│   ├── install-task.ps1         # 注册/更新/暂停/卸载 Windows 计划任务
-│   └── build-exe.ps1            # 一键构建单文件 EXE、ZIP 与 SHA256SUMS
-├── .github/workflows/
-│   └── release.yml              # 推送 v* 标签自动测试、构建 EXE 并发布 GitHub Release
-├── tests/
-│   └── verify.ps1               # 自动化自检脚本（AST、BOM、规则库、DryRun、JS、HTTP+CSRF）
-├── logs/                        # 运行日志（自动生成与轮转，.gitignore 忽略）
-└── history/                     # DISM 日期、膨胀快照与雷达结果（.gitignore 忽略）
-```
+- [核心亮点](#核心亮点)
+- [环境要求](#环境要求)
+- [5 步快速上手](#5-步快速上手)
+- [UI 界面与 10 大标签页导览](#ui-界面与-10-大标签页导览)
+- [安全兜底机制（后悔药与软隔离）](#安全兜底机制后悔药与软隔离)
+- [权限分级与命令行用法](#权限分级与命令行用法)
+- [项目结构](#项目结构)
+- [默认保护范围与卸载](#默认保护范围与卸载)
+- [开源协议](#开源协议)
 
 ---
 
-## 二、环境要求
+## 核心亮点
 
-- **操作系统**：Windows 10 / Windows 11
-- **运行环境**：系统自带 Windows PowerShell 5.1（无需安装任何第三方依赖）
-- **浏览器**：Edge / Chrome 等现代浏览器（100% 离线可用，无外部 CDN）
+| 能力 | 说明 |
+| :--- | :--- |
+| **Apple Liquid Glass 界面** | 浅色瓷感白玻璃 / 深色曜石钛金毛玻璃双主题，支持紫/蓝/绿主题色、中英文切换、`简约模式` / `专家模式` |
+| **增量极速扫描** | 缓存未变更目录的大小与时间戳签名，二次扫描耗时对比 + 缓存命中数透明展示，随时可点 **「重新扫描」** |
+| **插件化规则库** | 外置 `rules/*.json`（浏览器 / 开发与 AI / 国产应用 / 系统），按本机 C 盘实际状态动态显示开关，支持自定义目录 |
+| **大文件雷达 + 迁移体检** | 只读扫描用户目录并识别 OneDrive 云占位；内置 `hiberfil.sys` / `pagefile.sys` / AI 缓存 / WSL 虚拟盘只读体检 |
+| **卸载残留雷达** | 交叉比对注册表已安装列表与运行进程，标注 **高 / 中 / 低** 置信度与判断依据，默认仅勾选高置信度项 |
+| **「归位」桌面整理助手** | 仅扫描 `Downloads` 与 `Desktop`，支持归入系统自带用户目录 / 桌面分类目录 / 非 C 盘归档，提供 **可撤销整理清单** |
+| **统一 3 选 1 处理方式** | 大文件雷达、卸载残留、桌面整理均支持：**`永久清除`（默认·高危警告）** / **`移入软隔离`（非 C 盘·可恢复）** / **`移至回收站`** |
+| **分级后悔药 + 低空间提醒** | L3（DISM）强制先建 `[C2Cleaning]` 系统还原点；定期任务低于阈值自动弹出 Windows Toast 提醒 |
+
+---
+
+## 环境要求
+
+- **系统**：Windows 10 / Windows 11（自带 PowerShell 5.1，零第三方依赖）
+- **浏览器**：Edge / Chrome 等现代浏览器（100% 离线可用，仅监听 `127.0.0.1` + 随机令牌）
 - **权限**：
-  - 打开仪表盘 / 预览扫描 / 大文件雷达 / 用户侧清理：**普通用户权限**（免 UAC）
-  - 系统侧缓存清理 / DISM 组件库清理 / 注册或卸载计划任务：**管理员权限（UAC）**
+  - 查看面板 / 扫描 / 大文件雷达 / 卸载残留 / 桌面整理 / 用户侧清理：**普通用户（免 UAC）**
+  - 系统侧清理 / DISM / 创建或清理还原点 / 注册或卸载计划任务：**管理员权限（UAC）**
 
 ---
 
-## 三、从零开始使用（新用户必读）
+## 5 步快速上手
 
-### 第 1 步：获取项目到固定目录
+### 1. 获取程序
 
 ```powershell
 git clone https://github.com/Can-Guo/C2Cleaning.git
 cd C2Cleaning
 ```
 
-> 也可直接从 GitHub Release 下载单文件 **`C2Cleaning-v2.3.0-win-x64.exe`** 双击运行（自动解压至 `%LOCALAPPDATA%\C2Cleaning`，升级时会保留你的 `config.json`、`logs/`、`history/`）。如启用计划任务，请勿在注册后随意移动文件夹。
+> 也可以直接前往 [GitHub Releases](https://github.com/Can-Guo/C2Cleaning/releases) 下载单文件 **`C2Cleaning-v2.3.1-win-x64.exe`** 双击运行（自动解压至 `%LOCALAPPDATA%\C2Cleaning`，升级时保留 `config.json`、`logs/`、`history/`）。若启用计划任务，请勿随意移动目录。
 
-### 第 2 步：关闭占用缓存的软件（推荐）
+### 2. 启动控制台
 
-清理前建议退出浏览器（Edge / Chrome）、剪辑软件、飞书、豆包、微信/企业微信、VS Code / Cursor 及软件更新器，避免文件被锁住或立即重写。
+双击根目录 **`打开可视化控制台.cmd`**（不弹 UAC，关闭窗口或点击网页右上角 `⏻` 即退出，无后台常驻）。
 
-### 第 3 步：启动控制台并运行预览扫描（DryRun）
+### 3. 运行扫描核对路径
 
-双击根目录 **`打开可视化控制台.cmd`**（不弹 UAC，关闭窗口或点击网页右上角 `⏻` 即退出，无后台常驻），然后点击 **「预览扫描」** 核对所有即将清理的具体路径。
+在默认 **简约模式** 首页点击 **`增量扫描`**（主题色主按钮），或 **`重新扫描`**（强制全量重算），先核对预计可释放空间与每一条路径。
 
-### 第 4 步：按需调整配置
+### 4. 按需勾选执行清理
 
-在网页 **「周期与配置」** 中修改分类开关、保护路径、告警线和 DISM 节流周期（也可直接编辑 `config.json`）。
+点击暖色清理按钮 **`用户侧清理`** 或 **`完整清理 (UAC)`**，弹窗中每一行最右侧均可取消勾选（仅跳过本次，不改 `config.json`）。如想更稳妥，可开启弹窗底部的 **「软隔离（可逆）」**。
 
-### 第 5 步：确认清单并按需勾选后执行清理
+### 5. （可选）配置周期性自动清理
 
-点击 **「用户侧清理」** 或 **「完整清理 (UAC)」**，控制台会先刷新最新清单并弹出确认窗：每一行最右侧均提供复选框（默认全选，**取消勾选仅跳过本次清理，不修改 `config.json`**），核对无误后再点击 **「确认执行清理」**。
-
-### 第 6 步（可选）：开启周期性自动清理
-
-确认白名单与 `protectPaths` 符合预期后，在「周期与配置」设置频率/星期/时间，点击 **「保存并同步计划任务 (UAC)」**（或直接切换顶部卡片的 **「自动清理」** 快捷开关）。若清理结束后 C 盘仍低于 `warnFreeGB`，将自动弹出原生 Windows Toast 低空间告警通知。
+切换到 **专家模式 → 周期与配置**，设定频率/时间/分类开关、非 C 盘 **软隔离目录** 与 **「归位」归档目录**、保护关键字后点击 **「保存并同步计划任务 (UAC)」**。
 
 ---
 
-## 四、UI 功能与操作指南（v2.3.0）
+## UI 界面与 10 大标签页导览
 
-```mermaid
-flowchart LR
-    A["双击 打开可视化控制台.cmd 或 EXE"] --> B["总览：磁盘环形图 / 趋势 / 膨胀归因榜"]
-    B --> C["预览扫描 (DryRun，只读)"]
-    C --> D["待清理清单：风险徽章 / 进程提示 / 仅看>0"]
-    D --> E{"选择清理级别"}
-    E -->|免 UAC| F["用户侧清理 → 右侧复选框勾选 → 执行"]
-    E -->|需 UAC| G["完整清理 → 右侧复选框勾选 → UAC 执行"]
-    B --> R["大文件雷达：只读 Top 大文件/目录（识别云占位）"]
-    B --> H["周期与配置：计划参数 / 分类预设 / 保护路径"]
-    H --> I["保存并同步计划任务 (UAC)"]
-```
+顶部导航栏提供 **`简约模式 | 专家模式`** 切换（默认简约模式，自动记忆）：
 
-### 1. 顶部磨砂导航栏与双模式（v2.2.0 Liquid Glass 主题）
-- 全新 **Apple Liquid Glass / macOS Sequoia** 风格界面：浅色「宣纸瓷感白玻璃」与深色「曜石钛金毛玻璃」双主题，支持顶光氛围随紫 / 蓝 / 绿主题色联动变化。
-- 左侧显示 `C2Cleaning`、版本号徽章（**`v2.3.0`**）与运行模式徽章：`本地控制台`（交互模式）或 `静态快照`（双击 `src/ui/dashboard.html` 只读查看）。
-- **`简约模式 | 专家模式` 切换开关**（默认 **`简约模式`**，选择自动记忆在 `localStorage`）：
-  - **简约模式**：仅展示标题栏 + 两个核心卡片（磁盘空间 / 周期维护状态）+ 底部极简健康简报条（以 **`你的C盘状态：`** 开头，提示预计还能撑约多少天、最大膨胀元凶、安全清理可释放量），右侧配 **`专家模式 · 10 页 ›`** 胶囊按钮一键展开完整工具。
-  - **专家模式**：显示完整 **10 个分段胶囊标签页**：**`总览`** / **`待清理清单`** / **`大文件雷达`** / **`卸载残留`** / **`桌面整理`** / **`历史记录`** / **`周期与配置`** / **`运行日志`** / **`文档指南`** / **`版本历史`**。
-- 右侧 **紫 / 蓝 / 绿** 主题色圆点一键换肤；**`EN` / `中`** 按钮一键切换中英文界面（默认中文，自动记忆）；`↻` 刷新状态、`◐` 切换浅色/深色、`⏻` 安全关闭本地服务。
+- **简约模式**：仅保留核心双卡片（磁盘空间 / 周期维护状态）与底部一句状态摘要（**「你的C盘状态：…」** 提示预计可用天数、最大膨胀元凶与安全可释放量），右侧 **`专家模式 · 10 页 ›`** 一键展开。
+- **专家模式**（10 个分段胶囊标签页）：
 
-### 2. 总览页
-- **磁盘空间卡片**：环形图直观呈现可用容量与健康状态；底部 4 个等高操作按钮按色系清晰分组——**扫描组（主题色系：`增量扫描` / `重新扫描`）** 与 **清理组（暖色警示系：`用户侧清理` / `完整清理 (UAC)`）**，并实时展示 **增量极速扫描耗时对比与缓存命中数**（`history/scan-cache.json`）。
-- **周期维护状态卡片**：右上角内置 **「自动清理」快捷开关**（一键启用/暂停计划任务并触发 UAC 同步）；4 张小卡显示任务状态、DISM 节流倒计时、上次释放量及最近预览预估。
-- **可用空间趋势 & 释放构成**：悬停趋势节点查看历次可用空间与耗时；右侧按分类展示预估或实际释放占比。
-- **膨胀归因榜（Growth Diff，v1.4.0 新增）**：每次扫描或清理时自动写入轻量快照 `history/growth-snapshots.json`（最多保留 14 份），对比近 7 天变化，直接列出是哪些目录在悄悄涨空间（红字 `+` 表示膨胀，绿字 `-` 表示缩减）。
-
-### 3. 待清理清单页
-- 按 **关键字**、**分类**、**范围**（`全部` / `仅用户侧` / `仅系统侧` / `上次清理记录`）与 **风险等级**（`可自动重建` / `低风险` / `注意` / `高风险`）实时筛选。
-- **「仅看 >0」开关**：一键隐藏 `0 MB` 或跳过项。
-- **运行中占用进程提示**：若规则对应的软件正在运行（如 `msedge`、`Weixin`、`Feishu`、`Code`），页内会提示建议先关闭后再清理，实际清理跳过时日志也会标明原因。
-
-### 4. 大文件雷达 / 卸载残留 / 桌面整理（v2.3.0 全新拆分）
-- **大文件雷达**：扫描用户目录并标注 OneDrive 云端占位文件（`云占位·非物理`）；Top 大文件支持复选框与统一的 **3 选 1 处理方式**（**`永久清除（默认 · 警告无后悔药）`** / **`移入软隔离（非 C 盘 · 可恢复）`** / **`移至回收站（可还原）`**），底部附只读 **「治本迁移体检」**（检测 `hiberfil.sys`、`pagefile.sys`、`uv/pip/npm/HF/Ollama` 与 WSL `.vhdx`）。
-- **卸载残留（独立标签页）**：只读扫描 `AppData\Local / Roaming / LocalLow`，交叉比对注册表已安装列表与当前运行进程，给出 **高 / 中 / 低** 置信度与判断依据（默认仅勾选高置信度项），采用统一的 3 选 1 处理方式且绝不触碰仍在使用的软件。
-- **桌面整理（独立标签页）**：严格仅扫描 `Downloads` 与 `Desktop` 两个目录，按安装包 / 压缩包 / 图片 / 文档 / 视频 / 音频 / 项目代码 / 大文件 / 长期未动 / 重复分组；支持一键整理至 **系统自带用户目录（图片 / 文档 / 视频 / 音乐…）**、**桌面分类目录（`Desktop\Pictures / Project / Video / Application / Documents…`）** 或 **非 C 盘归档目录**，生成 **可撤销整理清单**（`history/organizer-batches.json`），同时支持勾选后统一的 3 选 1 一键清理。
-
-### 5. 清理前确认弹窗（逐条勾选跳过 + 7 天软隔离）
-- 点击「用户侧清理」或「完整清理 (UAC)」时自动刷新最新预览，并按用户侧 / 系统侧分区列出每条路径、风险徽章、处理方式与大小。
-- **最右侧复选框（默认全选）**：取消勾选即可跳过本次清理，**不修改 `config.json`**；在完整清理中取消勾选「回收站」，用户侧与系统侧会同步跳过。
-- **软隔离（可逆）开关（v2.0.0 新增）**：弹窗底部可一键勾选本次是否先将用户侧目录移入软隔离区（优先非 C 盘 `C2Cleaning_Quarantine`，否则 `history\quarantine`），默认保留 **7 天**，可在 **「历史记录」** 页一键 **「恢复」** 或 **「清空」**。
-- 每个分区表头支持 **全选 / 全不选 / 半选**；右上角 `已选 X / Y` 与底部预估释放量实时联动重算；选为 `0` 项时自动禁用确认按钮。
-
-### 6. 周期与配置 / 历史记录 / 运行日志 / 文档指南 / 版本历史
-- **周期与配置**：左侧显示系统实际注册的任务状态；右侧可修改启用/暂停、每周/每天、星期、时间，点击 **「保存并同步计划任务 (UAC)」** 即可同步。用户侧清理分类改为 **按本机 C 盘实际状态动态探测**（未安装的软件自动折叠至「未在本机检测到的分类」），支持 **「全选」 / 「仅推荐安全项」 / 「全不选」** 预设按钮、实时联动的 **「已开启分类的本地路径」** 展开/折叠清单（支持一键定位目录），以及 **「自定义清理目录（`rules/custom.json`）」** 增删管理（仅允许 C 盘路径并拦截系统根目录）。下方支持配置阈值、日志轮转、**默认软隔离与保留天数、自定义软隔离目录（仅限非 C 盘，支持一键选择盘符）** 及 `protectPaths`。
-- **历史记录**：展示每次周期清理的起始/结束空间、净增、DISM 状态与耗时，下方附带 **「软隔离区（7 天可逆恢复）」** 与 **「后悔药」系统还原点**（**L3 含 DISM /ResetBase 强制创建还原点，失败硬终止不允许跳过；L2 默认创建，失败可确认后跳过；L1 无需还原点**，到期仅清除 `[C2Cleaning]` 标记还原点）。
-- **运行日志**：可切换查看 3 份运行日志，内置 **「自动滚到底部」** 开关与 **「复制日志」** 按钮。
-- **文档指南**：内置零依赖 Markdown 渲染器实时预览 `README.md`（支持 **「刷新文档」** 与 **「查看源码 / 预览排版」**），页面顶部与两行页脚集中展示 **版本号（`v2.3.0`）、MIT License、GitHub 链接与 `© 2026 Can-Guo` 版权信息**。
-- **版本历史（v2.2.0 新增）**：位于「文档指南」最右侧，离线读取 `CHANGELOG.json`，按 **最新 → 初始** 时间线展示每个版本的中英文更新清单。
+| 标签页 | 主要功能 |
+| :--- | :--- |
+| **总览** | 磁盘环形图、分组双色操作按钮（扫描组 / 清理组）、可用空间趋势、分类释放构成、**膨胀归因榜（Growth Diff）** |
+| **待清理清单** | 按关键字 / 分类 / 范围 / 风险等级（`safe`/`low`/`caution`/`high`）筛选，支持 **「仅看 >0」** 与运行中进程占用提示 |
+| **大文件雷达** | Top 大文件（标注 OneDrive 云占位）与大目录定位，支持勾选后 **3 选 1 处理**；底部附只读 **治本迁移体检** |
+| **卸载残留** | 孤儿文件夹置信度评估（高/中/低）与判断依据，默认仅勾选高置信度项，支持 **3 选 1 处理** |
+| **桌面整理** | 仅扫描 `Downloads` 与 `Desktop`，支持 **系统自带用户目录 / 桌面分类目录 / 非 C 盘归档**、**可撤销整理清单** 与 **3 选 1 清理** |
+| **历史记录** | 周期清理历史表、**软隔离区（恢复 / 清空）**、**「后悔药」系统还原点**（手动创建 / 过期清理 / 剩余天数） |
+| **周期与配置** | 计划任务参数、阈值与日志策略、一级标题 **软隔离目录** 与 **「归位」归档目录**、动态分类开关 + 展开本地路径、**自定义清理目录** |
+| **运行日志** | 切换查看定期 / 用户侧 / 系统侧日志，支持自动滚到底部与一键复制 |
+| **文档指南** | 离线渲染中英文 README，支持刷新与查看源码 |
+| **版本历史** | 离线读取 `CHANGELOG.json`，按 **最新 → 初始** 双语时间线展示历次更新 |
 
 ---
 
-## 五、权限等级、风险分级与命令行用法
+## 安全兜底机制（后悔药与软隔离）
 
-| 等级 | 模式 | 所需权限 | 风险等级 | 实际操作范围与警告 |
-|---|---|---|---|---|
-| **L0** | **预览扫描 / 大文件雷达** | 普通用户 | **无风险** | 仅只读统计并生成 `history/last-dryrun.json` 或 `last-radar.json`，不删除任何文件 |
-| **L1** | **仅用户侧清理** | 普通用户（免 UAC） | **低风险** | 按 `rules/*.json` 清空 `AppData` 白名单缓存、日志、崩溃转储、`*_updater` 更新器内容、UWP 缓存与当前用户回收站；回收站清空不可撤销 |
-| **L2** | **系统侧缓存清理（跳过 DISM）** | 管理员（UAC） | **中等风险** | 在 L1 基础上清空 `SoftwareDistribution\Download`、`Panther`、`Logs`、`Temp`、`WER`、`Minidump`、全 SID 回收站、升级残留（如 `Windows.old`）与传递优化缓存 |
-| **L3** | **完整清理（含 DISM `/ResetBase`）** | 管理员（UAC） | **较高风险** | 在 L2 基础上执行 `dism.exe /Online /Cleanup-Image /StartComponentCleanup /ResetBase`（耗时 10–30 分钟）；**会永久移除已安装 Windows 更新的卸载/回滚能力** |
-| **L4** | **周期性自动清理（计划任务）** | 注册时 UAC，运行时静默最高权限 | **中高风险（无人值守）** | 按计划自动执行 L1+L2，满足条件时执行 L3，低于告警线自动弹出 Windows Toast 提醒 |
+### 「后悔药」系统还原点分级策略
+
+| 清理等级 | 是否创建还原点 | 失败处理 |
+| :--- | :--- | :--- |
+| **L1 用户侧清理** | 不需要（软隔离兜底） | — |
+| **L2 系统侧清理（跳过 DISM）** | **默认创建** | 暂停并弹窗由你决定是否跳过继续 |
+| **L3 完整清理（含 DISM `/ResetBase`）** | **必须创建** | **强制中止（`exit 43`），不允许跳过** |
+
+> 还原点均带 **`[C2Cleaning]`** 前缀标记，默认保留 **7 天**（可配置）；到期清理时**仅移除本工具创建的还原点，绝不触碰系统或用户自建还原点**。
+
+### 软隔离区与整理撤销
+
+- **软隔离目录**：默认自动选择可用空间最大的非 C 盘（如 `E:\C2Cleaning_Quarantine`），也可在「周期与配置」手动指定（严格禁止设为 C 盘），默认保留 7 天，可在 **历史记录 → 软隔离区** 一键恢复。
+- **桌面整理撤销**：每次整理均记录批次清单（`history/organizer-batches.json`），随时一键恢复到原位置。
+
+---
+
+## 权限分级与命令行用法
+
+| 等级 | 模式 | 权限 | 风险 | 说明 |
+| :---: | :--- | :--- | :--- | :--- |
+| **L0** | 只读扫描 / 雷达 | 普通用户 | 无 | 仅生成预览/雷达快照，不删除任何文件 |
+| **L1** | 仅用户侧清理 | 普通用户 | 低 | 按规则清理 `AppData` 白名单缓存、临时文件与当前用户回收站 |
+| **L2** | 系统侧缓存清理 | 管理员 | 中 | 额外清理 WU 下载缓存、`Panther`、`Logs`、`Temp`、`WER`、`Minidump` 等 |
+| **L3** | 完整清理（含 DISM） | 管理员 | 较高 | 在 L2 基础上执行 `DISM /ResetBase`（耗时 10–30 分钟，不可回滚更新） |
+| **L4** | 计划任务定期清理 | 静默最高权限 | 中高 | 按设定频率自动运行并支持低空间 Toast 提醒 |
 
 ```powershell
-# L0：只读预览扫描 / 只读大文件雷达
+# L0：只读增量预览 / 强制全量预览 / 大文件雷达 / 卸载残留 / 桌面整理
 powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\cleanup-user.ps1 -DryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\cleanup-user.ps1 -DryRun -FullScan
 powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\scan-radar.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\scan-leftovers.ps1 -Action scan
+powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\organize-files.ps1 -Action scan
 
-# L1：仅用户侧清理
+# L1 / L2 / L3：清理执行
 powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\cleanup-periodic.ps1 -UserOnly
-
-# L2：系统侧缓存清理（跳过 DISM / 可选保留 Windows 更新缓存）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\cleanup-system.ps1 -SkipDism
-powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\cleanup-system.ps1 -SkipDism -KeepWinUpdateCache
-
-# L3：完整清理并强制执行 DISM（高风险，请先备份）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\cleanup-periodic.ps1 -ForceDism
 
-# 测试低空间 Toast 提醒
-powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\cleanup-periodic.ps1 -TestToast
-
-# L4：注册 / 修改 / 暂停 / 卸载计划任务（管理员 PowerShell）
+# L4：计划任务（管理员 PowerShell）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-task.ps1 -Frequency Weekly -DayOfWeek Sunday -At "20:00"
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-task.ps1 -Frequency Daily -At "21:30"
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-task.ps1 -Disabled
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-task.ps1 -Uninstall
 
-# 自动化只读自检（BOM、AST、JSON、规则库、DryRun、JS、HTTP+CSRF）
+# 测试低空间 Toast 与自动化自检
+powershell -NoProfile -ExecutionPolicy Bypass -File .\src\core\cleanup-periodic.ps1 -TestToast
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\verify.ps1
 ```
 
 ---
 
-## 六、默认不会触碰的目录
+## 项目结构
 
-- 个人目录：`Documents`（文档）、`Desktop`（桌面）、`Downloads`（下载）、`Pictures`、`Videos`、`Music`
-- 云盘占位目录（如 OneDrive 同步目录）
+```text
+C2Cleaning/
+├── 打开可视化控制台.cmd           # 推荐入口：启动本地 HTML 交互控制台
+├── 启动C盘清理.cmd               # 命令行交互菜单入口
+├── README.md / README.en.md     # 中英文双语文档
+├── CHANGELOG.json               # 版本历史单一数据源（UI 离线读取）
+├── LICENSE                      # MIT License（© 2026 Can-Guo）
+├── config.json                  # 统一配置（周期、阈值、软隔离、还原点、分类、保护路径）
+├── rules/                       # 插件化 JSON 规则库（browsers / dev-ai / cn-apps / system）
+├── src/
+│   ├── launcher/Program.cs      # 零依赖单文件 EXE 启动器源码
+│   ├── ui/dashboard.html        # 零依赖 Liquid Glass HTML 控制台
+│   └── core/                    # 清理、增量缓存、雷达、卸载残留、归位、软隔离、还原点脚本
+├── scripts/                     # start-ui / start-cleanup / install-task / build-exe
+├── tests/verify.ps1             # 25 项自动化只读自检
+├── logs/                        # 运行日志（自动轮转，.gitignore 忽略）
+└── history/                     # 快照、隔离索引、归位批次、还原点记录（.gitignore 忽略）
+```
+
+---
+
+## 默认保护范围与卸载
+
+**默认绝不触碰**：
+- 个人库目录（`Documents`、`Desktop`、`Downloads`、`Pictures`、`Videos`、`Music`）及 OneDrive 云占位
 - 已安装程序目录（`Program Files`、`Program Files (x86)`、`AppData\Local\Programs`）
-- 聊天记录数据库、浏览器书签/密码/历史/Cookie、编辑器 `User` 配置
-- 系统核心目录（`System32`、`C:\Windows\Installer`、Defender 等）
+- 聊天记录数据库、浏览器书签/密码/Cookie、编辑器 `User` 配置
+- Windows 核心系统目录（`System32`、`C:\Windows\Installer`、Defender 等）
 
-## 七、卸载方式
+**彻底卸载**：
+1. 如启用过定时任务，在控制台点击 **「卸载计划任务」**（或管理员执行 `.\scripts\install-task.ps1 -Uninstall`）。
+2. 如启用过软隔离区，先在「历史记录」恢复或清空所有隔离批次。
+3. 关闭控制台窗口，直接删除仓库文件夹即可——无注册表残留、无后台服务。
 
-1. 若曾启用自动清理，先在网页点击 **「卸载计划任务」**（或管理员执行 `.\scripts\install-task.ps1 -Uninstall`）。
-2. 若曾启用软隔离区，先在「历史记录」页恢复或清空所有隔离批次。
-3. 关闭控制台窗口，直接删除项目文件夹即可，无注册表或常驻服务残留。
+---
 
-## 八、开源协议
+## 开源协议
 
-本项目基于 [MIT License](LICENSE) 开源（Copyright © 2026 Can-Guo）。
+基于 [MIT License](LICENSE) 开源（Copyright © 2026 Can-Guo）。
