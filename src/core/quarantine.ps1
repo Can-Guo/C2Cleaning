@@ -31,13 +31,14 @@ function Load-Index {
             foreach ($b in $raw) { if ($b -and $b.id) { $list.Add($b) } }
         } catch {}
     }
-    return $list
+    return ,$list
 }
 
 function Save-Index {
     param($List)
-    $arr = @($List.ToArray())
-    [System.IO.File]::WriteAllText($indexPath, (ConvertTo-Json -InputObject $arr -Depth 6), [System.Text.UTF8Encoding]::new($false))
+    $arr = New-Object System.Collections.ArrayList
+    if ($null -ne $List) { foreach ($x in $List) { if ($null -ne $x) { $null = $arr.Add($x) } } }
+    [System.IO.File]::WriteAllText($indexPath, (ConvertTo-Json -InputObject $arr.ToArray() -Depth 6), [System.Text.UTF8Encoding]::new($false))
 }
 
 function Move-BackSafe {

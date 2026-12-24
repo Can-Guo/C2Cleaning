@@ -227,6 +227,13 @@ try {
                     }
                     $parsed.quarantine.rootDir = $qRaw
                 }
+                if ($parsed.organizer -and -not [string]::IsNullOrWhiteSpace([string]$parsed.organizer.targetDir)) {
+                    $oRaw = ([string]$parsed.organizer.targetDir).Trim().Trim('"')
+                    if ($oRaw -notmatch '^([A-Za-z]):\\' -or ($matches[1].ToUpperInvariant() -eq 'C')) {
+                        Send-Json -Stream $stream -Json '{"ok":false,"message":"归位归档目录必须位于非 C 盘（如 E:\\C2Cleaning_Archive）"}' -StatusCode 400; continue
+                    }
+                    $parsed.organizer.targetDir = $oRaw
+                }
                 [System.IO.File]::WriteAllText($configPath, ($parsed | ConvertTo-Json -Depth 6), [System.Text.UTF8Encoding]::new($false))
                 $status = Build-StatusJson
                 Send-Json -Stream $stream -Json ("{`"ok`":true,`"message`":`"配置已保存`",`"status`":$status}")
@@ -306,16 +313,188 @@ try {
                 }
                 $obj = $req.Body | ConvertFrom-Json
                 $act = [string]$obj.action
-                $msg = ''; $ok = $true
+                $msg = ''; $ok = $true; $extra = @{}
 
                 switch ($act) {
                     'dryrun' {
                         & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'cleanup-user.ps1') -DryRun | Out-Host
-                        $msg = '预览扫描完成（DryRun 未删除任何文件）'
+                        $msg = '增量预览扫描完成（DryRun 未删除任何文件）'
+                    }
+                    'dryrun-full' {
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'cleanup-user.ps1') -DryRun -FullScan | Out-Host
+                        $msg = '强制全量预览扫描完成（已更新增量缓存）'
+                    }
+                    'leftovers-scan' {
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-leftovers.ps1') -Action scan | Out-Host
+                        $msg = '卸载残留雷达只读扫描完成'
+                    }
+                    'leftovers-clean' {
+                        $histDir = Join-Path $rootDir 'history'
+                        if (-not (Test-Path -LiteralPath $histDir)) { New-Item -ItemType Directory -Path $histDir -Force | Out-Null }
+                        $tmpFile = Join-Path $histDir '.tmp-leftovers.json'
+                        $mode = if ($obj.mode -in @('quarantine','recycle','permanent')) { [string]$obj.mode } else { 'quarantine' }
+                        try {
+                            $pathsArr = @($obj.paths)
+                            [System.IO.File]::WriteAllText($tmpFile, (ConvertTo-Json -InputObject $pathsArr -Compress), [System.Text.UTF8Encoding]::new($false))
+                            $outLines = & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-leftovers.ps1') -Action clean -Mode $mode -PathsFile $tmpFile 2>&1
+                            $outLines | Out-Host
+                            $summaryLine = ($outLines | Where-Object { $_ -match '卸载残留处理完成' } | Select-Object -Last 1)
+                            & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-leftovers.ps1') -Action scan | Out-Host
+                            $msg = if ($summaryLine) { [string]$summaryLine } else { "卸载残留已执行：$($pathsArr.Count) 项" }
+                        } finally {
+                            if (Test-Path -LiteralPath $tmpFile) { Remove-Item -LiteralPath $tmpFile -Force -ErrorAction SilentlyContinue }
+                        }
+                    }
+                    'organizer-scan' {
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'organize-files.ps1') -Action scan | Out-Host
+                        $msg = '「归位」扫描下载与桌面完成（只读）'
+                    }
+                    'organizer-archive' {
+                        $histDir = Join-Path $rootDir 'history'
+                        if (-not (Test-Path -LiteralPath $histDir)) { New-Item -ItemType Directory -Path $histDir -Force | Out-Null }
+                        $tmpFile = Join-Path $histDir '.tmp-organizer.json'
+                        try {
+                            $filesArr = @($obj.files)
+                            $tRoot = if ($obj.targetRoot) { [string]$obj.targetRoot } else { '' }
+                            $dMode = if ($obj.destMode -in @('desktop','user-libs','non-c')) { [string]$obj.destMode } else { 'desktop' }
+                            [System.IO.File]::WriteAllText($tmpFile, (ConvertTo-Json -InputObject $filesArr -Compress), [System.Text.UTF8Encoding]::new($false))
+                            $oArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $coreDir 'organize-files.ps1'),'-Action','archive','-DestMode',$dMode,'-FilesFile',$tmpFile)
+                            if ($dMode -eq 'non-c' -and $tRoot) { $oArgs += @('-TargetRoot', $tRoot) }
+                            $outLines = & $psExe @oArgs 2>&1
+                            $outLines | Out-Host
+                            $summaryLine = ($outLines | Where-Object { $_ -match '归位完成' } | Select-Object -Last 1)
+                            & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'organize-files.ps1') -Action scan | Out-Host
+                            $msg = if ($summaryLine) { [string]$summaryLine } else { "已将 $($filesArr.Count) 个文件整理（可随时撤销）" }
+                        } catch { $ok = $false; $msg = $_.Exception.Message }
+                        finally {
+                            if (Test-Path -LiteralPath $tmpFile) { Remove-Item -LiteralPath $tmpFile -Force -ErrorAction SilentlyContinue }
+                        }
+                    }
+                    'organizer-clean' {
+                        $histDir = Join-Path $rootDir 'history'
+                        if (-not (Test-Path -LiteralPath $histDir)) { New-Item -ItemType Directory -Path $histDir -Force | Out-Null }
+                        $tmpFile = Join-Path $histDir '.tmp-org-clean.json'
+                        $mode = if ($obj.mode -in @('quarantine','recycle','permanent')) { [string]$obj.mode } else { 'quarantine' }
+                        try {
+                            $filesArr = @($obj.files)
+                            [System.IO.File]::WriteAllText($tmpFile, (ConvertTo-Json -InputObject $filesArr -Compress), [System.Text.UTF8Encoding]::new($false))
+                            $outLines = & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'organize-files.ps1') -Action clean -Mode $mode -FilesFile $tmpFile 2>&1
+                            $outLines | Out-Host
+                            $summaryLine = ($outLines | Where-Object { $_ -match '桌面整理清理完成' } | Select-Object -Last 1)
+                            & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'organize-files.ps1') -Action scan | Out-Host
+                            $msg = if ($summaryLine) { [string]$summaryLine } else { "桌面整理已执行：$($filesArr.Count) 个文件" }
+                        } catch { $ok = $false; $msg = $_.Exception.Message }
+                        finally {
+                            if (Test-Path -LiteralPath $tmpFile) { Remove-Item -LiteralPath $tmpFile -Force -ErrorAction SilentlyContinue }
+                        }
+                    }
+                    'organizer-undo' {
+                        $bid = [string]$obj.batchId
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'organize-files.ps1') -Action undo -BatchId $bid | Out-Host
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'organize-files.ps1') -Action scan | Out-Host
+                        $msg = "已撤销归档批次 $bid"
+                    }
+                    'rp-create' {
+                        $rd = if ($obj.retentionDays) { [int]$obj.retentionDays } else { 7 }
+                        try {
+                            $rpScr = Join-Path $coreDir 'restore-point.ps1'
+                            $p = Start-Process -FilePath $psExe -Verb RunAs -Wait -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$rpScr`"",'-Action','create','-RetentionDays',"$rd",'-Reason','手动创建')
+                            if ($p.ExitCode -eq 0) { $msg = "已创建带 [C2Cleaning] 标记的系统还原点（保留 $rd 天）" }
+                            else { $ok = $false; $msg = "还原点创建失败 (exit=$($p.ExitCode))，请确认系统保护已开启或距上次创建已超 24 小时" }
+                        } catch { $ok = $false; $msg = "未获得管理员权限或已取消：$($_.Exception.Message)" }
+                    }
+                    'rp-prune' {
+                        $rd = if ($obj.retentionDays) { [int]$obj.retentionDays } else { 7 }
+                        try {
+                            $rpScr = Join-Path $coreDir 'restore-point.ps1'
+                            $p = Start-Process -FilePath $psExe -Verb RunAs -Wait -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$rpScr`"",'-Action','prune','-RetentionDays',"$rd")
+                            $msg = "已完成过期 [C2Cleaning] 还原点清理 (exit=$($p.ExitCode))"
+                        } catch { $ok = $false; $msg = "未获得管理员权限或已取消：$($_.Exception.Message)" }
                     }
                     'radar' {
                         & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-radar.ps1') | Out-Host
                         $msg = '大文件雷达只读扫描完成'
+                    }
+                    'radar-delete' {
+                        $mode = if ($obj.mode -in @('quarantine','recycle','permanent')) { [string]$obj.mode } elseif ([bool]$obj.permanent) { 'permanent' } else { 'recycle' }
+                        $filesArr = @($obj.files)
+                        $userRoot = $env:USERPROFILE.TrimEnd('\').ToLowerInvariant() + '\'
+                        $doneCnt = 0; $skipCnt = 0; $totalGB = 0.0
+                        if ($mode -eq 'recycle') { Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction SilentlyContinue }
+
+                        $histDir = Join-Path $rootDir 'history'
+                        if (-not (Test-Path -LiteralPath $histDir)) { New-Item -ItemType Directory -Path $histDir -Force | Out-Null }
+                        $qRootDir = ''; $qRetDays = 7
+                        if ($mode -eq 'quarantine') {
+                            $qCustom = ''
+                            if (Test-Path -LiteralPath $configPath) {
+                                try {
+                                    $cfgQ = [System.IO.File]::ReadAllText($configPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                                    if ($cfgQ.quarantine) {
+                                        if ($cfgQ.quarantine.rootDir) { $qCustom = [string]$cfgQ.quarantine.rootDir }
+                                        if ($cfgQ.quarantine.retentionDays -and [int]$cfgQ.quarantine.retentionDays -ge 1) { $qRetDays = [int]$cfgQ.quarantine.retentionDays }
+                                    }
+                                } catch {}
+                            }
+                            if (-not [string]::IsNullOrWhiteSpace($qCustom) -and $qCustom -match '^([A-Za-z]):\\' -and ($matches[1].ToUpperInvariant() -ne 'C') -and (Test-Path -LiteralPath ($matches[1] + ':\'))) {
+                                $qRootDir = $qCustom.Trim().Trim('"')
+                            } else {
+                                $alt = [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' -and $_.Name -notmatch '^C:' } | Sort-Object -Property AvailableFreeSpace -Descending | Select-Object -First 1
+                                $qRootDir = if ($alt) { Join-Path ($alt.Name.TrimEnd('\')) 'C2Cleaning_Quarantine' } else { Join-Path $histDir 'quarantine' }
+                            }
+                        }
+                        $batchId = 'radar-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+                        $batchDir = if ($qRootDir) { Join-Path $qRootDir $batchId } else { '' }
+                        $movedItems = New-Object System.Collections.Generic.List[object]
+
+                        foreach ($rawF in $filesArr) {
+                            $fp = ([string]$rawF).Trim()
+                            if ([string]::IsNullOrWhiteSpace($fp) -or -not (Test-Path -LiteralPath $fp -PathType Leaf)) { $skipCnt++; continue }
+                            if (-not $fp.ToLowerInvariant().StartsWith($userRoot)) { $skipCnt++; continue }
+                            try {
+                                $fi = Get-Item -LiteralPath $fp -Force -ErrorAction Stop
+                                if (($fi.Attributes -band [System.IO.FileAttributes]::System) -ne 0) { $skipCnt++; continue }
+                                if (($fi.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { $skipCnt++; continue }
+                                $szGB = [math]::Round($fi.Length / 1GB, 4)
+                                if ($mode -eq 'quarantine') {
+                                    if (-not (Test-Path -LiteralPath $batchDir)) { New-Item -ItemType Directory -Path $batchDir -Force | Out-Null }
+                                    $safeName = ($fi.Name -replace '[^A-Za-z0-9._\-\u4e00-\u9fa5]', '_') + '_' + ([guid]::NewGuid().ToString('N').Substring(0, 4))
+                                    $dstPath = Join-Path $batchDir $safeName
+                                    Copy-Item -LiteralPath $fp -Destination $dstPath -Force -ErrorAction Stop
+                                    Remove-Item -LiteralPath $fp -Force -ErrorAction Stop
+                                    $movedItems.Add([pscustomobject]@{
+                                        id = "radar:$safeName"; label = "大文件: $($fi.Name)"
+                                        originalPath = $fp; quarantinedPath = $dstPath; sizeGB = $szGB
+                                    })
+                                } elseif ($mode -eq 'recycle') {
+                                    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($fp, [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+                                } else {
+                                    Remove-Item -LiteralPath $fp -Force -ErrorAction Stop
+                                }
+                                $doneCnt++
+                                $totalGB += $szGB
+                            } catch { $skipCnt++ }
+                        }
+                        if ($mode -eq 'quarantine' -and $movedItems.Count -gt 0) {
+                            $qIndexPath = Join-Path $histDir 'quarantine-index.json'
+                            $batches = New-Object System.Collections.Generic.List[object]
+                            if (Test-Path -LiteralPath $qIndexPath) {
+                                try {
+                                    $rawQ = [System.IO.File]::ReadAllText($qIndexPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                                    foreach ($qb in $rawQ) { if ($qb -and $qb.id) { $batches.Add($qb) } }
+                                } catch {}
+                            }
+                            $batches.Add([pscustomobject]@{
+                                id = $batchId; timestamp = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+                                dir = $batchDir; itemCount = $movedItems.Count
+                                totalGB = [math]::Round($totalGB, 3); retentionDays = $qRetDays
+                                items = $movedItems.ToArray()
+                            })
+                            [System.IO.File]::WriteAllText($qIndexPath, (ConvertTo-Json -InputObject @($batches.ToArray()) -Depth 6), [System.Text.UTF8Encoding]::new($false))
+                        }
+                        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-radar.ps1') | Out-Host
+                        $actLbl = switch ($mode) { 'quarantine' { '移入软隔离区' } 'recycle' { '移至回收站' } default { '永久清除（无后悔药）' } }
+                        $msg = "已$actLbl $doneCnt 个文件（跳过 $skipCnt 个）"
                     }
                     'migration' {
                         & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-migration.ps1') | Out-Host
@@ -384,8 +563,19 @@ try {
                             }
                             if ($obj.skipRecycleBin) { $argList += '-SkipRecycleBin' }
                             if ($obj.quarantine) { $argList += '-Quarantine' }
+                            if ($obj.skipRestorePoint) { $argList += '-SkipRestorePoint' }
                             $p = Start-Process -FilePath $psExe -Verb RunAs -Wait -PassThru -ArgumentList $argList
-                            $msg = "完整清理已结束 (exit=$($p.ExitCode))"
+                            if ($p.ExitCode -eq 43) {
+                                $ok = $false
+                                $extra['rpHardBlock'] = $true
+                                $msg = '【L3 强制拦截】本次包含 DISM /ResetBase（不可逆移除更新回滚能力），必须先成功创建系统还原点！已强制中止，不允许跳过。请确认系统保护已开启或等待 24 小时后重试。'
+                            } elseif ($p.ExitCode -eq 42) {
+                                $ok = $false
+                                $extra['needConfirmSkipRP'] = $true
+                                $msg = '【L2 提示】系统还原点创建失败，已暂停 L2 系统侧清理（跳过 DISM）。你可以取消（推荐），或明确勾选跳过还原点后继续。'
+                            } else {
+                                $msg = "完整清理已结束 (exit=$($p.ExitCode))"
+                            }
                         } catch { $ok = $false; $msg = "未获得管理员权限或已取消：$($_.Exception.Message)" }
                         finally {
                             if ($exUserFile -and (Test-Path -LiteralPath $exUserFile)) { Remove-Item -LiteralPath $exUserFile -Force -ErrorAction SilentlyContinue }
@@ -425,6 +615,7 @@ try {
 
                 $status = Build-StatusJson
                 $resObj = [ordered]@{ ok = $ok; message = $msg; status = ($status | ConvertFrom-Json) }
+                foreach ($ek in $extra.Keys) { $resObj[$ek] = $extra[$ek] }
                 Send-Json -Stream $stream -Json ($resObj | ConvertTo-Json -Depth 8 -Compress)
                 continue
             }

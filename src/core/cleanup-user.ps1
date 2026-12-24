@@ -10,6 +10,7 @@
 [CmdletBinding()]
 param(
     [switch]$DryRun,
+    [switch]$FullScan,
     [string]$ExcludeFile = '',
     [switch]$SkipRecycleBin,
     [switch]$Quarantine
@@ -163,7 +164,63 @@ function Get-FreeGB {
     } catch { return 0 }
 }
 
+$scanCachePath = Join-Path $historyDir 'scan-cache.json'
+$scanCache = @{}
+$prevScanMs = $null
+if (Test-Path -LiteralPath $scanCachePath) {
+    try {
+        $rawCache = [System.IO.File]::ReadAllText($scanCachePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($rawCache -and $null -ne $rawCache.lastDurationMs) { $prevScanMs = [int]$rawCache.lastDurationMs }
+        if ($rawCache -and $rawCache.dirs) {
+            foreach ($prop in $rawCache.dirs.PSObject.Properties) {
+                $scanCache[$prop.Name.ToLowerInvariant()] = $prop.Value
+            }
+        }
+    } catch {}
+}
+$newCacheDirs = @{}
+$cacheHits = 0; $cacheMisses = 0
+
+function Get-DirSignature {
+    param([string]$Path)
+    try {
+        $di = [System.IO.DirectoryInfo]::new($Path)
+        $cnt = 0; $maxTick = $di.LastWriteTimeUtc.Ticks
+        foreach ($e in $di.EnumerateFileSystemInfos()) {
+            $cnt++
+            if ($e.LastWriteTimeUtc.Ticks -gt $maxTick) { $maxTick = $e.LastWriteTimeUtc.Ticks }
+            if ($cnt -ge 200) { break }
+        }
+        return "$($di.LastWriteTimeUtc.Ticks)|$cnt|$maxTick"
+    } catch { return '' }
+}
+
 function SzGB {
+    param([string]$Path, [switch]$UseCache)
+    if (-not (Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue)) { return 0 }
+    $key = $Path.ToLowerInvariant()
+    $sig = Get-DirSignature -Path $Path
+    if ($UseCache -and (-not $FullScan) -and $sig -and $scanCache.ContainsKey($key)) {
+        $entry = $scanCache[$key]
+        if ($entry -and ([string]$entry.sig -eq $sig) -and ($null -ne $entry.sizeGB)) {
+            $script:cacheHits++
+            $newCacheDirs[$key] = [ordered]@{ sig = $sig; sizeGB = [double]$entry.sizeGB }
+            return [double]$entry.sizeGB
+        }
+    }
+    try {
+        $s = (Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+        if ($null -eq $s) { $s = 0 }
+        $gb = [math]::Round($s / 1GB, 3)
+        if ($DryRun -and $sig) {
+            $script:cacheMisses++
+            $newCacheDirs[$key] = [ordered]@{ sig = $sig; sizeGB = $gb }
+        }
+        return $gb
+    } catch { return 0 }
+}
+
+function SzGB_UnusedOld {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue)) { return 0 }
     try {
@@ -336,7 +393,7 @@ function Invoke-ContentClean {
     if ($seen.ContainsKey($Path)) { return 0 }
     $seen[$Path] = $true
 
-    $sz = SzGB $Path
+    $sz = SzGB $Path -UseCache:$DryRun
     if ($sz -lt $minCleanSizeGB) { return 0 }
 
     $activeProcs = @(Get-ActiveLocks $Target.Processes)
@@ -460,21 +517,40 @@ if (-not $DryRun) {
 }
 
 $afterGB = Get-FreeGB
-$elapsedSec = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+$elapsedMs = [int][math]::Round(((Get-Date) - $started).TotalMilliseconds, 0)
+$elapsedSec = [math]::Round($elapsedMs / 1000.0, 2)
 $totalRounded = [math]::Round($total, 3)
 $activeLockList = @($globalLocks.Values | Sort-Object)
+$scanMode = if ($DryRun) { if ($FullScan) { 'full' } else { 'incremental' } } else { 'clean' }
+
+if ($DryRun) {
+    try {
+        $cacheObj = [ordered]@{
+            updatedAt      = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+            lastDurationMs = $elapsedMs
+            scanMode       = $scanMode
+            dirs           = $newCacheDirs
+        }
+        [System.IO.File]::WriteAllText($scanCachePath, ($cacheObj | ConvertTo-Json -Depth 4 -Compress), [System.Text.UTF8Encoding]::new($false))
+    } catch {}
+}
 
 $summaryObj = [ordered]@{
-    timestamp   = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
-    dryRun      = [bool]$DryRun
-    rulePacks   = $loadedPacks
-    freeBefore  = $freeStart
-    freeAfter   = $afterGB
-    totalGB     = $totalRounded
-    elapsedSec  = $elapsedSec
-    itemCount   = $items.Count
-    activeLocks = $activeLockList
-    items       = @($items | Sort-Object -Property beforeGB -Descending)
+    timestamp      = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    dryRun         = [bool]$DryRun
+    scanMode       = $scanMode
+    rulePacks      = $loadedPacks
+    freeBefore     = $freeStart
+    freeAfter      = $afterGB
+    totalGB        = $totalRounded
+    elapsedSec     = $elapsedSec
+    durationMs     = $elapsedMs
+    prevDurationMs = $prevScanMs
+    cacheHits      = $cacheHits
+    cacheMisses    = $cacheMisses
+    itemCount      = $items.Count
+    activeLocks    = $activeLockList
+    items          = @($items | Sort-Object -Property beforeGB -Descending)
 }
 $jsonFile = Join-Path $historyDir ($(if ($DryRun) { 'last-dryrun.json' } else { 'last-user-run.json' }))
 try {
@@ -510,7 +586,8 @@ try {
 
 if ($DryRun) {
     $lockNote = if ($activeLockList.Count -gt 0) { " | 检测到运行中进程: $($activeLockList -join ', ')" } else { '' }
-    Write-Log "==== 预览完成 | 预计可释放合计 $totalRounded GB | 命中 $($items.Count) 项 | 耗时 ${elapsedSec}s$lockNote | 当前可用 $afterGB GB ===="
+    $cacheNote = if ($scanMode -eq 'incremental') { " | 增量缓存命中 $cacheHits/$($cacheHits + $cacheMisses)" } else { ' | 全量重扫' }
+    Write-Log "==== 预览完成 | 预计可释放合计 $totalRounded GB | 命中 $($items.Count) 项 | 耗时 ${elapsedMs}ms$cacheNote$lockNote | 当前可用 $afterGB GB ===="
     Write-Log "（DryRun：未删除任何文件）"
 } else {
     Write-Log "==== 完成 | 目录释放合计 $totalRounded GB | 命中 $($items.Count) 项 | 耗时 ${elapsedSec}s | 最终可用 $afterGB GB | 日志 $logPath ===="

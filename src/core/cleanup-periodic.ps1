@@ -16,6 +16,7 @@ param(
     [string]$ExcludeSystemFile = '',
     [switch]$SkipRecycleBin,
     [switch]$Quarantine,
+    [switch]$SkipRestorePoint,
     [switch]$TestToast,
     [switch]$Quiet
 )
@@ -33,6 +34,8 @@ if (-not (Test-Path -LiteralPath $historyDir)) { New-Item -ItemType Directory -P
 
 $warnFreeGB = 12
 $logMaxKB = 300
+$rpEnabled = $true
+$rpRetentionDays = 7
 $configPath = Join-Path $rootDir 'config.json'
 if (Test-Path -LiteralPath $configPath) {
     try {
@@ -46,6 +49,10 @@ if (Test-Path -LiteralPath $configPath) {
             }
             if ($null -ne $cfg.thresholds.warnFreeGB) { $warnFreeGB = [double]$cfg.thresholds.warnFreeGB }
             if ($null -ne $cfg.thresholds.logMaxKB -and [int]$cfg.thresholds.logMaxKB -ge 50) { $logMaxKB = [int]$cfg.thresholds.logMaxKB }
+        }
+        if ($cfg.restorePoint) {
+            if ($null -ne $cfg.restorePoint.enabled) { $rpEnabled = [bool]$cfg.restorePoint.enabled }
+            if ($null -ne $cfg.restorePoint.retentionDays -and [int]$cfg.restorePoint.retentionDays -ge 1) { $rpRetentionDays = [int]$cfg.restorePoint.retentionDays }
         }
     } catch {}
 }
@@ -151,6 +158,36 @@ if (-not $UserOnly -and -not $SkipSystem) {
             $days = if ($lastDism) { [math]::Round(((Get-Date).Date - $lastDism.Date).TotalDays) } else { 9999 }
             $freeNow = Get-FreeGB
             $runDism = $ForceDism -or ($freeNow -lt $DismThresholdGB) -or ($days -ge $DismEveryDays)
+
+            # 后悔药策略（写死）：
+            #   L3（含 DISM /ResetBase）：必须创建还原点，失败硬终止（exit 43），绝不允许跳过！
+            #   L2（跳过 DISM）：默认创建还原点，失败暂停（exit 42）允许用户确认后跳过。
+            #   L1（用户侧）：不需要还原点（软隔离兜底）。
+            $rpScript = Join-Path $coreDir 'restore-point.ps1'
+            if (Test-Path -LiteralPath $rpScript) {
+                $null = Invoke-PS1 -File $rpScript -Arguments @('-Action','prune','-RetentionDays',"$rpRetentionDays")
+                if ($runDism) {
+                    $rpRc = Invoke-PS1 -File $rpScript -Arguments @('-Action','create','-RetentionDays',"$rpRetentionDays",'-Reason','L3完整清理(DISM)前强制保护')
+                    if ($rpRc -ne 0) {
+                        Write-Log "[后悔药][L3硬拦截] DISM /ResetBase 清理必须先成功创建系统还原点(exit=$rpRc)，已强制中止（不允许跳过）。"
+                        $dashBuilder = Join-Path $coreDir 'build-dashboard.ps1'
+                        if (Test-Path -LiteralPath $dashBuilder) { try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $dashBuilder -Quiet | Out-Null } catch {} }
+                        exit 43
+                    }
+                    Write-Log "[后悔药][L3] 已成功创建强制系统还原点（保留 $rpRetentionDays 天）。"
+                } elseif ($rpEnabled -and -not $SkipRestorePoint) {
+                    $rpRc = Invoke-PS1 -File $rpScript -Arguments @('-Action','create','-RetentionDays',"$rpRetentionDays",'-Reason','L2系统侧清理前保护')
+                    if ($rpRc -ne 0) {
+                        Write-Log "[后悔药][L2] 系统还原点创建失败(exit=$rpRc)，已暂停等待用户决定是否跳过继续。"
+                        $dashBuilder = Join-Path $coreDir 'build-dashboard.ps1'
+                        if (Test-Path -LiteralPath $dashBuilder) { try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $dashBuilder -Quiet | Out-Null } catch {} }
+                        exit 42
+                    }
+                    Write-Log "[后悔药][L2] 已成功创建系统还原点（保留 $rpRetentionDays 天）。"
+                } elseif ($SkipRestorePoint) {
+                    Write-Log "[后悔药][L2] 用户已明确选择跳过还原点，继续执行 L2 系统侧清理（跳过 DISM）。"
+                }
+            }
             $f0 = Get-FreeGB
             $sysArgs = @()
             if (-not $runDism) { $sysArgs += '-SkipDism' }

@@ -1,8 +1,35 @@
 [
   {
-    "version": "v2.2.1",
+    "version": "v2.3.0",
     "date": "2026-12-24",
     "tag": "latest",
+    "title": {
+      "zh": "卸载残留雷达、桌面整理助手、后悔药还原点分级与增量极速扫描",
+      "en": "Leftover Radar, Desktop Organizer, Tiered Restore Points & Incremental Scan"
+    },
+    "items": {
+      "zh": [
+        "新增独立「卸载残留」标签页：只读扫描 AppData 并交叉比对注册表与进程，标注高/中/低置信度与判断依据，默认仅勾选高置信度项",
+        "新增独立「桌面整理」标签页：仅扫描 Downloads 与 Desktop，支持整理至系统自带用户目录（图片/文档/视频/音乐…）、桌面分类目录（Pictures/Project/Video/Application/Documents…）或非 C 盘归档目录，并提供可撤销整理清单",
+        "统一「大文件雷达」「卸载残留」「桌面整理」三处勾选处理方式：永久清除（默认，加高危警告）、移入软隔离（非 C 盘可配置，可恢复）、移至回收站",
+        "新增「后悔药」系统还原点分级策略：L3（含 DISM /ResetBase）强制创建且失败硬终止；L2 默认创建且失败可由用户确认跳过；L1 无需还原点；到期仅清除 [C2Cleaning] 标记还原点",
+        "新增【增量极速扫描】缓存（history/scan-cache.json）：展示本次与上次耗时对比及缓存命中数，顶部 4 个按钮按扫描组/清理组重新配色分组",
+        "配置页「软隔离目录」与「「归位」归档目录」升为一级分组标题，修复 PS 5.1 JSON 数组解包与空列表写入边界 Bug 及标题串位问题"
+      ],
+      "en": [
+        "Added dedicated Leftovers tab scanning AppData against registry/processes with high/medium/low confidence and reasons",
+        "Added dedicated Organizer tab scanning only Downloads & Desktop with user-library, Desktop category folders, and non-C: archive modes plus undo manifest",
+        "Unified 3-mode disposition (permanent delete default with warning, configurable non-C: soft quarantine, Recycle Bin) across Disk Radar, Leftovers, and Organizer",
+        "Added tiered Restore Point safety net: L3 (DISM /ResetBase) mandatory hard-block, L2 default with optional skip prompt, L1 skipped; auto-prunes only [C2Cleaning] points",
+        "Added incremental fast scan cache with duration/hit-rate comparison and visually grouped Scan vs Cleanup action buttons",
+        "Promoted quarantine/archive folder settings to section headers; fixed PS 5.1 JSON array wrapping, empty-list save, and duplicate heading bugs"
+      ]
+    }
+  },
+  {
+    "version": "v2.2.1",
+    "date": "2026-12-24",
+    "tag": "",
     "title": {
       "zh": "支持自定义软隔离目录（限定非 C 盘）",
       "en": "Custom Non-C: Soft Quarantine Folder"

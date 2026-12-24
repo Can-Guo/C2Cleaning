@@ -495,6 +495,52 @@ if (Test-Path -LiteralPath $migPath) {
     try { $migration = [System.IO.File]::ReadAllText($migPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch {}
 }
 
+$leftovers = $null
+$loPath = Join-Path $historyDir 'last-leftovers.json'
+if (Test-Path -LiteralPath $loPath) {
+    try { $leftovers = [System.IO.File]::ReadAllText($loPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch {}
+}
+
+$organizer = $null
+$orgPath = Join-Path $historyDir 'last-organizer.json'
+if (Test-Path -LiteralPath $orgPath) {
+    try { $organizer = [System.IO.File]::ReadAllText($orgPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch {}
+}
+
+$organizerBatches = New-Object System.Collections.Generic.List[object]
+$orgBPath = Join-Path $historyDir 'organizer-batches.json'
+if (Test-Path -LiteralPath $orgBPath) {
+    try {
+        $rawOB = [System.IO.File]::ReadAllText($orgBPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($ob in $rawOB) { if ($ob -and $ob.id) { $organizerBatches.Add($ob) } }
+    } catch {}
+}
+
+$restorePoints = New-Object System.Collections.Generic.List[object]
+$rpPath = Join-Path $historyDir 'restore-points.json'
+if (Test-Path -LiteralPath $rpPath) {
+    try {
+        $nowRp = Get-Date
+        $rawRp = [System.IO.File]::ReadAllText($rpPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($rp in $rawRp) {
+            if ($rp -and $rp.description -and ([string]$rp.description).StartsWith('[C2Cleaning]')) {
+                $rem = 0; $isExp = $false
+                try {
+                    $expDt = [datetime]::ParseExact([string]$rp.expiresAt, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+                    $rem = [int][math]::Max(0, [math]::Ceiling(($expDt - $nowRp).TotalDays))
+                    $isExp = ($expDt -lt $nowRp)
+                } catch {}
+                $restorePoints.Add([pscustomobject]@{
+                    id = [string]$rp.id; sequenceNumber = [int]$rp.sequenceNumber
+                    description = [string]$rp.description; createdAt = [string]$rp.createdAt
+                    expiresAt = [string]$rp.expiresAt; retentionDays = [int]$rp.retentionDays
+                    remainingDays = $rem; expired = $isExp
+                })
+            }
+        }
+    } catch {}
+}
+
 $readmePath = Join-Path $rootDir 'README.md'
 $readmeText = ''
 if (Test-Path -LiteralPath $readmePath) {
@@ -519,7 +565,7 @@ $payload = [ordered]@{
     rootDir           = $rootDir
     meta              = [ordered]@{
         name      = 'C2Cleaning'
-        version   = '2.2.1'
+        version   = '2.3.0'
         repoUrl   = 'https://github.com/Can-Guo/C2Cleaning'
         copyright = '© 2026 Can-Guo'
         license   = 'MIT'
@@ -533,6 +579,10 @@ $payload = [ordered]@{
     quarantineBatches = $qBatches.ToArray()
     nonCDrives        = $nonCDrives.ToArray()
     migration         = $migration
+    leftovers         = $leftovers
+    organizer         = $organizer
+    organizerBatches  = $organizerBatches.ToArray()
+    restorePoints     = $restorePoints.ToArray()
     changelog         = $changelog
     readme         = $readmeText
     disk           = [ordered]@{
