@@ -541,6 +541,105 @@ if (Test-Path -LiteralPath $rpPath) {
     } catch {}
 }
 
+# 8.9 清理前冲突检测 / 重复大文件 / 空间账本（含 7/30 天反弹） / 反弹归因
+$conflicts = $null
+$confScript = Join-Path $coreDir 'check-conflicts.ps1'
+if (Test-Path -LiteralPath $confScript) {
+    try {
+        $confJson = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $confScript -Quiet -ReturnJson
+        if ($confJson) { $conflicts = ($confJson -join "`n") | ConvertFrom-Json }
+    } catch {}
+}
+if (-not $conflicts) {
+    $cfPath = Join-Path $historyDir 'last-conflicts.json'
+    if (Test-Path -LiteralPath $cfPath) {
+        try { $conflicts = [System.IO.File]::ReadAllText($cfPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch {}
+    }
+}
+
+$dupes = $null
+$dpPath = Join-Path $historyDir 'last-dupes.json'
+if (Test-Path -LiteralPath $dpPath) {
+    try { $dupes = [System.IO.File]::ReadAllText($dpPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch {}
+}
+
+$spaceLedger = New-Object System.Collections.Generic.List[object]
+$ledPath = Join-Path $historyDir 'space-ledger.json'
+if (Test-Path -LiteralPath $ledPath) {
+    try {
+        $nowLed = Get-Date
+        $rawLed = [System.IO.File]::ReadAllText($ledPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($le in $rawLed) {
+            if (-not $le -or -not $le.timestamp) { continue }
+            $ageDays = 0; $reboundGB = 0.0
+            try {
+                $lt = [datetime]::ParseExact([string]$le.timestamp, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+                $ageDays = [int][math]::Max(0, [math]::Floor(($nowLed - $lt).TotalDays))
+                $reboundGB = [math]::Round([double]$le.freeAfterGB - $freeGB, 3)
+            } catch {}
+            $spaceLedger.Add([pscustomobject]@{
+                id = [string]$le.id; timestamp = [string]$le.timestamp; scope = [string]$le.scope
+                quarantine = [bool]$le.quarantine; freeBeforeGB = [double]$le.freeBeforeGB
+                freeAfterGB = [double]$le.freeAfterGB; estimatedGB = [double]$le.estimatedGB
+                actualGB = [double]$le.actualGB; gapGB = [double]$le.gapGB
+                reasons = @($le.reasons); durationS = [int]$le.durationS
+                ageDays = $ageDays; reboundGB = $reboundGB
+                windowLabel = $(if ($ageDays -ge 30) { '30d+' } elseif ($ageDays -ge 7) { '7d+' } else { "${ageDays}d" })
+            })
+        }
+    } catch {}
+}
+
+# 反弹归因（对比上次非 DryRun 清理快照与最新快照，给出治本建议）
+$reboundReport = $null
+if (Test-Path -LiteralPath $snapPath) {
+    try {
+        $rawRs = [System.IO.File]::ReadAllText($snapPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $snList = New-Object System.Collections.Generic.List[object]
+        foreach ($s in $rawRs) { if ($s -and $s.timestamp) { $snList.Add($s) } }
+        if ($snList.Count -ge 2) {
+            $baseSnap = $null
+            for ($idx = $snList.Count - 2; $idx -ge 0; $idx--) {
+                if ($snList[$idx].dryRun -eq $false) { $baseSnap = $snList[$idx]; break }
+            }
+            if (-not $baseSnap) { $baseSnap = $snList[0] }
+            $lastSnap = $snList[$snList.Count - 1]
+            $growList = New-Object System.Collections.Generic.List[object]
+            $allKeys = @{}
+            if ($baseSnap.items) { foreach ($p in $baseSnap.items.PSObject.Properties) { $allKeys[$p.Name] = $true } }
+            if ($lastSnap.items) { foreach ($p in $lastSnap.items.PSObject.Properties) { $allKeys[$p.Name] = $true } }
+            foreach ($k in $allKeys.Keys) {
+                $pv = if ($baseSnap.items -and $baseSnap.items.PSObject.Properties[$k]) { [double]$baseSnap.items.PSObject.Properties[$k].Value } else { 0.0 }
+                $cv = if ($lastSnap.items -and $lastSnap.items.PSObject.Properties[$k]) { [double]$lastSnap.items.PSObject.Properties[$k].Value } else { 0.0 }
+                $d = [math]::Round($cv - $pv, 3)
+                if ($d -ge 0.01) {
+                    $adv = if ($k -match '微信|WeChat|xwechat') { '建议在微信设置 → 文件管理中将保存路径迁移至非 C 盘' }
+                           elseif ($k -match '剪映|Jianying') { '建议在剪映全局设置中将缓存目录改到非 C 盘并设置上限' }
+                           elseif ($k -match 'Edge|Chrome') { '浏览器缓存属正常增长，可开启定期清理自动回收' }
+                           elseif ($k -match 'Temp|更新器|updater') { '临时文件/更新包增长较快，建议启用每周自动清理' }
+                           elseif ($k -match 'uv|npm|pnpm|pip') { '建议通过环境变量将包管理器缓存目录迁移到非 C 盘' }
+                           else { '建议开启周期性自动清理或在「周期与配置」关注该分类' }
+                    $growList.Add([pscustomobject]@{ label = [string]$k; deltaGB = $d; prevGB = [math]::Round($pv, 3); currGB = [math]::Round($cv, 3); advice = $adv })
+                }
+            }
+            $reboundDays = 0
+            try {
+                $t0 = [datetime]::ParseExact([string]$baseSnap.timestamp, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+                $t1 = [datetime]::ParseExact([string]$lastSnap.timestamp, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+                $reboundDays = [int][math]::Max(0, [math]::Round(($t1 - $t0).TotalDays))
+            } catch {}
+            $reboundReport = [ordered]@{
+                fromTime    = [string]$baseSnap.timestamp
+                toTime      = [string]$lastSnap.timestamp
+                daysSpan    = $reboundDays
+                isFromClean = ($baseSnap.dryRun -eq $false)
+                freeDeltaGB = [math]::Round([double]$lastSnap.freeGB - [double]$baseSnap.freeGB, 2)
+                topGrowers  = @($growList | Sort-Object -Property deltaGB -Descending | Select-Object -First 6)
+            }
+        }
+    } catch {}
+}
+
 $readmePath = Join-Path $rootDir 'README.md'
 $readmeText = ''
 if (Test-Path -LiteralPath $readmePath) {
@@ -570,7 +669,7 @@ $payload = [ordered]@{
     rootDir           = $rootDir
     meta              = [ordered]@{
         name      = 'C2Cleaning'
-        version   = '2.3.1'
+        version   = '2.3.2'
         repoUrl   = 'https://github.com/Can-Guo/C2Cleaning'
         copyright = '© 2026 Can-Guo'
         license   = 'MIT'
@@ -588,6 +687,10 @@ $payload = [ordered]@{
     organizer         = $organizer
     organizerBatches  = $organizerBatches.ToArray()
     restorePoints     = $restorePoints.ToArray()
+    conflicts         = $conflicts
+    dupes             = $dupes
+    spaceLedger       = $spaceLedger.ToArray()
+    rebound           = $reboundReport
     changelog         = $changelog
     readme         = $readmeText
     readmeEn       = $readmeEnText

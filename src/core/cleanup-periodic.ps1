@@ -204,7 +204,48 @@ if (-not $UserOnly -and -not $SkipSystem) {
 
 $freeEnd = Get-FreeGB
 $dur = [int][math]::Round(((Get-Date) - $started).TotalSeconds, 0)
-Write-Log ("==== 结束 | 可用 {0} GB（净增 {1:N3} GB）| 用时 {2}s ====" -f $freeEnd, ($freeEnd - $freeStart), $dur)
+$actualNetGB = [math]::Round(($freeEnd - $freeStart), 3)
+Write-Log ("==== 结束 | 可用 {0} GB（净增 {1:N3} GB）| 用时 {2}s ====" -f $freeEnd, $actualNetGB, $dur)
+
+# 2.5) 写入「空间账本」诚实清理回执 history/space-ledger.json（保留最近 20 笔）
+try {
+    $estGB = 0.0; $lockedCnt = 0
+    $drFile = Join-Path $historyDir 'last-dryrun.json'
+    if (Test-Path -LiteralPath $drFile) {
+        $drObj = [System.IO.File]::ReadAllText($drFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($drObj -and $null -ne $drObj.totalGB) { $estGB = [math]::Round([double]$drObj.totalGB, 3) }
+        if ($drObj -and $drObj.activeLocks) { $lockedCnt = @($drObj.activeLocks).Count }
+    }
+    $gapGB = [math]::Round($estGB - $actualNetGB, 3)
+    $gapReasons = New-Object System.Collections.Generic.List[string]
+    if ($lockedCnt -gt 0) { $gapReasons.Add("检测到 $lockedCnt 个运行中进程，部分被占用文件已跳过") }
+    if ($Quarantine) { $gapReasons.Add("已开启软隔离（若落在 C 盘则仍占用空间，7 天后或清空才释放）") }
+    if (-not $UserOnly -and -not $SkipSystem -and $isAdmin) { $gapReasons.Add("系统还原点或后台系统日志可能临时占用部分空间") }
+    if ($gapReasons.Count -eq 0 -and $gapGB -gt 0.05) { $gapReasons.Add("部分临时文件在清理期间被软件重新写入或受权限保护") }
+    if ($gapReasons.Count -eq 0) { $gapReasons.Add("账目一致（实际释放与预估基本相符）") }
+
+    $ledgerPath = Join-Path $historyDir 'space-ledger.json'
+    $ledgerArr = New-Object System.Collections.ArrayList
+    if (Test-Path -LiteralPath $ledgerPath) {
+        $rawLed = [System.IO.File]::ReadAllText($ledgerPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($le in $rawLed) { if ($le -and $le.id) { $null = $ledgerArr.Add($le) } }
+    }
+    $null = $ledgerArr.Add([pscustomobject]@{
+        id           = 'led-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+        timestamp    = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+        scope        = $(if ($UserOnly) { 'L1' } else { 'L2/L3' })
+        quarantine   = [bool]$Quarantine
+        freeBeforeGB = $freeStart
+        freeAfterGB  = $freeEnd
+        estimatedGB  = $estGB
+        actualGB     = $actualNetGB
+        gapGB        = $gapGB
+        reasons      = $gapReasons.ToArray()
+        durationS    = $dur
+    })
+    $keepLed = if ($ledgerArr.Count -gt 20) { @($ledgerArr.ToArray() | Select-Object -Last 20) } else { $ledgerArr.ToArray() }
+    [System.IO.File]::WriteAllText($ledgerPath, (ConvertTo-Json -InputObject @($keepLed) -Depth 5), [System.Text.UTF8Encoding]::new($false))
+} catch {}
 if ($freeEnd -lt $warnFreeGB) {
     Write-Log "警告：C 盘可用空间低于 $warnFreeGB GB！请打开可视化控制台执行完整清理。"
     $null = Send-LowSpaceToast -Title 'C 盘空间告警（C2Cleaning）' -Body "清理后 C 盘仅剩 $freeEnd GB（低于 $warnFreeGB GB），请打开控制台使用「大文件雷达」排查。"

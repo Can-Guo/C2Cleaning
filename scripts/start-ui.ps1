@@ -417,6 +417,34 @@ try {
                         & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-radar.ps1') | Out-Host
                         $msg = '大文件雷达只读扫描完成'
                     }
+                    'check-conflicts' {
+                        $out = & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'check-conflicts.ps1') 2>&1
+                        $out | Out-Host
+                        $msg = [string]($out | Select-Object -Last 1)
+                    }
+                    'dupes-scan' {
+                        $out = & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-dupes.ps1') -Action scan 2>&1
+                        $out | Out-Host
+                        $msg = [string]($out | Where-Object { $_ -match '重复大文件雷达完成' } | Select-Object -Last 1)
+                        if (-not $msg) { $msg = '重复大文件查重扫描完成' }
+                    }
+                    'dupes-quarantine' {
+                        $histDir = Join-Path $rootDir 'history'
+                        if (-not (Test-Path -LiteralPath $histDir)) { New-Item -ItemType Directory -Path $histDir -Force | Out-Null }
+                        $tmpFile = Join-Path $histDir '.tmp-dupes.json'
+                        $mode = if ($obj.mode -in @('quarantine','recycle','permanent')) { [string]$obj.mode } else { 'quarantine' }
+                        try {
+                            $filesArr = @($obj.files)
+                            [System.IO.File]::WriteAllText($tmpFile, (ConvertTo-Json -InputObject $filesArr -Compress), [System.Text.UTF8Encoding]::new($false))
+                            $outLines = & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-dupes.ps1') -Action clean -Mode $mode -FilesFile $tmpFile 2>&1
+                            $outLines | Out-Host
+                            $sumLine = ($outLines | Where-Object { $_ -match '重复大文件处理完成' } | Select-Object -Last 1)
+                            & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $coreDir 'scan-dupes.ps1') -Action scan | Out-Host
+                            $msg = if ($sumLine) { [string]$sumLine } else { "重复大文件已处理：$($filesArr.Count) 项" }
+                        } finally {
+                            if (Test-Path -LiteralPath $tmpFile) { Remove-Item -LiteralPath $tmpFile -Force -ErrorAction SilentlyContinue }
+                        }
+                    }
                     'radar-delete' {
                         $mode = if ($obj.mode -in @('quarantine','recycle','permanent')) { [string]$obj.mode } elseif ([bool]$obj.permanent) { 'permanent' } else { 'recycle' }
                         $filesArr = @($obj.files)

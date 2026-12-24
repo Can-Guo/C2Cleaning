@@ -53,6 +53,25 @@ body{
   transition:background-color .3s var(--ease),color .3s var(--ease);
 }
 
+/* Elder-Friendly Safe Mode */
+body.ui-elder{font-size:16px}
+body.ui-elder .expert-only,body.ui-elder #btnCleanFull,body.ui-elder #btnDryRunFull,body.ui-elder .act-sep{display:none !important}
+body.ui-elder .simple-brief{display:flex !important;font-size:13.5px}
+body.ui-elder #sToExpert{display:none !important}
+body.ui-elder #btnElderReport{display:inline-flex !important}
+.s-nowrap{white-space:nowrap}
+body.ui-elder .btn{font-size:15px;padding:11px 22px}
+body.ui-elder h1{font-size:clamp(34px,5vw,44px)}
+body.ui-elder .kpi-v{font-size:21px}
+#btnElderReport{display:none}
+#segElder.active{background:var(--ok-soft);color:var(--ok-text);box-shadow:inset 0 0 0 1px rgba(52,199,89,.35)}
+.conflict-banner{display:none;align-items:flex-start;gap:10px;background:var(--bad-soft);border:1px solid rgba(255,59,48,.35);color:var(--bad);border-radius:18px;padding:12px 16px;font-size:12.5px;margin-bottom:16px;line-height:1.55}
+.conflict-banner.show{display:flex;flex-direction:column}
+.dupe-group{background:var(--card-inner);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px}
+.dupe-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:600;color:var(--text-strong);margin-bottom:8px}
+.dupe-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12px;margin-top:5px}
+.dupe-row.keep{border-color:rgba(52,199,89,.35);background:var(--ok-soft)}
+.rebound-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 12px;border-radius:12px;background:var(--card-inner);border:1px solid var(--line);margin-bottom:8px;font-size:12.5px}
 /* Custom sleek Apple scrollbars */
 ::-webkit-scrollbar{width:7px;height:7px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -523,11 +542,12 @@ footer a:hover{text-decoration:underline}
     <div class="brand">
       <div class="brand-dot">C:</div>
       <span class="brand-title">C2Cleaning</span>
-      <span id="verTag" class="ver-tag">v2.3.1</span>
+      <span id="verTag" class="ver-tag">v2.3.2</span>
       <span id="modeTag" class="mode-tag static">静态快照</span>
     </div>
     <div class="top-tools">
       <div class="mode-seg" role="group" aria-label="界面模式">
+        <button type="button" id="segElder" title="长辈安心模式（大字体、仅 L1 安全清理）">长辈模式</button>
         <button type="button" id="segSimple" class="active">简约模式</button>
         <button type="button" id="segExpert">专家模式</button>
       </div>
@@ -554,6 +574,7 @@ footer a:hover{text-decoration:underline}
     <span id="healthBadge" class="badge ok">空间健康</span>
   </div>
 
+  <div id="conflictBanner" class="conflict-banner"></div>
   <div id="staticNotice" class="notice">
     <span>当前为离线快照模式。如需一键预览、确认清单后清理、快捷启停自动任务或保存配置，请双击根目录 <strong><code>打开可视化控制台.cmd</code></strong>。</span>
   </div>
@@ -627,6 +648,7 @@ footer a:hover{text-decoration:underline}
 
   <div id="simpleBrief" class="simple-brief">
     <span id="sSentence">正在计算 C 盘趋势与安全可清理空间…</span>
+    <button id="btnElderReport" type="button" class="s-link">生成脱敏报告</button>
     <button id="sToExpert" type="button" class="s-link"><span>专家模式 · 10 页</span><span class="s-arrow">›</span></button>
   </div>
 
@@ -660,6 +682,14 @@ footer a:hover{text-decoration:underline}
         <small id="gdMeta">对比近 7 天快照，抓出是谁在涨</small>
       </div>
       <div id="gdBody" style="font-size:13px;color:var(--muted)">暂无足够快照，再运行一次扫描或清理后即可对比增量。</div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <h2 id="rbTitle">反弹归因（空间管家建议）</h2>
+        <small id="rbMeta">对比上次清理与当前快照，给出治本建议</small>
+      </div>
+      <div id="rbBody" style="font-size:13px;color:var(--muted)">暂无足够快照，执行清理并再次扫描后自动分析空间反弹元凶。</div>
     </div>
   </section>
 
@@ -703,6 +733,24 @@ footer a:hover{text-decoration:underline}
           <tbody id="rdDirsBody"><tr><td colspan="3" style="text-align:center;color:var(--muted);padding:20px">暂无数据</td></tr></tbody>
         </table>
       </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <h2 id="dpTitle">重复大文件雷达（≥ 20 MB 查重）</h2>
+        <div class="disp-bar">
+          <small id="dpMeta">仅对 ≥ 20 MB 文件算哈希查重，默认保留最新那份</small>
+          <button id="btnDupesScan" type="button" class="btn scan-primary sm">查重扫描</button>
+          <select id="dpDispMode" class="disp-sel" title="选择勾选重复文件的处理方式">
+            <option value="permanent" selected>永久清除（默认 · 无后悔药）</option>
+            <option value="quarantine">移入软隔离（非 C 盘 · 可恢复）</option>
+            <option value="recycle">移至回收站（可还原）</option>
+          </select>
+          <button id="btnDupesQuar" type="button" class="btn danger sm" disabled>永久清除</button>
+        </div>
+      </div>
+      <div class="safe-note" id="dpSafeNote">克制保护：仅扫描常见用户目录中 <strong>≥ 20 MB</strong> 的文件，跳过云端占位与代码依赖；每组自动标注 <strong>保留（推荐）</strong>（默认不勾选），其余副本支持勾选后 <strong>3 选 1 处理</strong>。</div>
+      <div id="dpBody" style="font-size:13px;color:var(--muted)">点击「查重扫描」开始只读哈希查重</div>
     </div>
 
     <div class="card" style="margin-top:16px">
@@ -846,6 +894,19 @@ footer a:hover{text-decoration:underline}
         <table>
           <thead><tr id="qHead"><th>批次时间</th><th>隔离目录</th><th class="num">项数</th><th class="num">大小</th><th>操作</th></tr></thead>
           <tbody id="qBody"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px">隔离区为空（在清理确认弹窗或配置中开启「软隔离模式」）</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <h2 id="ledTitle">空间账本（诚实清理回执）</h2>
+        <small id="ledMeta">预计 vs 实际释放 · 差额去哪了 · 7/30 天反弹跟踪</small>
+      </div>
+      <div class="tscroll" style="max-height:260px">
+        <table>
+          <thead><tr id="ledHead"><th>时间</th><th>级别</th><th class="num">预计释放</th><th class="num">实际释放</th><th>差额去向说明</th><th class="num">当前反弹</th></tr></thead>
+          <tbody id="ledBody"><tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px">暂无回执（执行一次清理后自动生成可核对账单）</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -1004,7 +1065,7 @@ footer a:hover{text-decoration:underline}
         </div>
       </div>
       <div class="doc-meta">
-        <span class="badge accent" id="docVer">v2.3.1</span>
+        <span class="badge accent" id="docVer">v2.3.2</span>
         <a id="docRepoLink" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">github.com/Can-Guo/C2Cleaning ↗</a>
         <span style="color:var(--muted)">·</span>
         <span class="badge neutral">MIT License</span>
@@ -1020,7 +1081,7 @@ footer a:hover{text-decoration:underline}
     <div class="card">
       <div class="card-head">
         <h2 id="clTitle">版本历史</h2>
-        <span class="badge accent" id="clBadge">共 10 个版本</span>
+        <span class="badge accent" id="clBadge">共 11 个版本</span>
       </div>
       <div class="cl-timeline" id="clTimeline"></div>
     </div>
@@ -1028,7 +1089,7 @@ footer a:hover{text-decoration:underline}
 
   <footer>
     <div class="f-row">
-      <strong id="fVer">C2Cleaning v2.3.1</strong>
+      <strong id="fVer">C2Cleaning v2.3.2</strong>
       <span>·</span>
       <a id="fRepo" href="https://github.com/Can-Guo/C2Cleaning" target="_blank" rel="noopener">GitHub: Can-Guo/C2Cleaning ↗</a>
       <span>·</span>
@@ -1053,6 +1114,7 @@ footer a:hover{text-decoration:underline}
     </div>
     <div class="modal-b">
       <div class="safe-note">安全承诺：绝不触碰 <strong>个人文档、桌面、下载、聊天记录、书签密码、已装程序、C:\Windows\Installer</strong>。</div>
+      <div id="mConflictNote" class="conflict-banner"></div>
       <div id="mLockNote" class="lock-note"></div>
       <div id="mContent"></div>
     </div>
@@ -1179,7 +1241,12 @@ function applyLang(l){
   LANG=l==='en'?'en':'zh';
   localStorage.setItem('cleanup_lang',LANG);
   document.documentElement.lang=LANG==='en'?'en':'zh-CN';
-  $('btnLang').textContent=LANG==='en'?'中':'EN';
+  const en=LANG==='en';
+  const setTxt=(sel,txt)=>{const el=document.querySelector(sel);if(el)el.textContent=txt;};
+  const setHtml=(sel,html)=>{const el=document.querySelector(sel);if(el)el.innerHTML=html;};
+  const setTh=(sel,arr)=>{const ths=document.querySelectorAll(sel.includes(' ')?sel:(sel+' th'));arr.forEach((t,i)=>{if(ths[i])ths[i].textContent=t;});};
+  const setOpts=(sel,arr)=>{const opts=document.querySelectorAll(sel+' option');arr.forEach((t,i)=>{if(opts[i])opts[i].textContent=t;});};
+  $('btnLang').textContent=en?'中':'EN';
   $('segSimple').textContent=T('simpleMode');
   $('segExpert').textContent=T('expertMode');
   const h1=document.querySelector('.hero-head h1');if(h1)h1.textContent=T('heroTitle');
@@ -1235,14 +1302,19 @@ function applyLang(l){
   if($('cOrgRootHint'))$('cOrgRootHint').textContent=T('qRootHint');
   $('mCancel').textContent=T('mCancel');$('mRescan').textContent=T('mRescan');$('mGo').textContent=T('mGo');
   const mq=document.querySelector('#confirmBg .quick-sw span');if(mq)mq.textContent=T('mQuar');
+  if($('segElder'))$('segElder').textContent=en?'Elder Mode':'长辈模式';
+  if($('btnElderReport'))$('btnElderReport').textContent=en?'Copy Safe Report':'生成脱敏报告';
+  if($('rbTitle'))$('rbTitle').textContent=en?'Rebound Attribution (Space Advisor)':'反弹归因（空间管家建议）';
+  if($('dpTitle'))$('dpTitle').textContent=en?'Duplicate Large Files (≥ 20 MB)':'重复大文件雷达（≥ 20 MB 查重）';
+  setHtml('#dpSafeNote',en?'Restrained scan: checks only <strong>≥ 20 MB</strong> files in user folders (skips cloud placeholders & node_modules). Newest copy is marked <strong>Keep (Rec)</strong> and unchecked by default; redundant copies support <strong>3-mode cleanup</strong>.':'克制保护：仅扫描常见用户目录中 <strong>≥ 20 MB</strong> 的文件，跳过云端占位与代码依赖；每组自动标注 <strong>保留（推荐）</strong>（默认不勾选），其余副本支持勾选后 <strong>3 选 1 处理</strong>。');
+  setOpts('#dpDispMode',en?['Permanent Delete (Default · Irreversible)','Soft Quarantine (Non-C: · Reversible)','Move to Recycle Bin']:['永久清除（默认 · 无后悔药）','移入软隔离（非 C 盘 · 可恢复）','移至回收站（可还原）']);
+  if($('btnDupesScan'))$('btnDupesScan').textContent=en?'Scan Duplicates':'查重扫描';
+  if($('ledTitle'))$('ledTitle').textContent=en?'Space Ledger (Honest Receipt)':'空间账本（诚实清理回执）';
+  if($('ledMeta'))$('ledMeta').textContent=en?'Estimated vs Actual · Where the gap went · 7/30d rebound':'预计 vs 实际释放 · 差额去哪了 · 7/30 天反弹跟踪';
+  setTh('#ledHead',en?['Time','Tier','Estimated','Actual','Where the Gap Went','Rebound']:['时间','级别','预计释放','实际释放','差额去向说明','当前反弹']);
   $('fDocsLink').textContent=T('fDocs');
   const fRows=document.querySelectorAll('footer .f-row');if(fRows.length>=2&&fRows[1].lastElementChild)fRows[1].lastElementChild.textContent=T('fNote');
   // Complete bilingual sweep across all tabs, placeholders, selects, labels & table headers
-  const en=LANG==='en';
-  const setTxt=(sel,txt)=>{const el=document.querySelector(sel);if(el)el.textContent=txt;};
-  const setHtml=(sel,html)=>{const el=document.querySelector(sel);if(el)el.innerHTML=html;};
-  const setTh=(sel,arr)=>{const ths=document.querySelectorAll(sel.includes(' ')?sel:(sel+' th'));arr.forEach((t,i)=>{if(ths[i])ths[i].textContent=t;});};
-  const setOpts=(sel,arr)=>{const opts=document.querySelectorAll(sel+' option');arr.forEach((t,i)=>{if(opts[i])opts[i].textContent=t;});};
   setTxt('#tab-overview .grid-2 .card:first-child small',en?'Hover for details (GB)':'悬停查看详情 (GB)');
   setTxt('#tab-manifest h2',en?'Files & Folders to Clean':'将会清理的文件夹与文件');
   if($('fQuery'))$('fQuery').placeholder=en?'Search name or path...':'搜索名称或路径…';
@@ -1307,14 +1379,21 @@ $('btnLang').onclick=()=>applyLang(LANG==='zh'?'en':'zh');
 applyAccent(localStorage.getItem('cleanup_accent')||'blue');
 applyMode(localStorage.getItem('cleanup_mode')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
 function applyUiMode(m){
-  const mode=m==='expert'?'expert':'simple';
-  document.body.classList.toggle('ui-simple',mode==='simple');
+  const mode=m==='elder'?'elder':(m==='expert'?'expert':'simple');
+  const isElder=mode==='elder';
+  document.body.classList.toggle('ui-elder',isElder);
+  document.body.classList.toggle('ui-simple',mode!=='expert');
+  if($('segElder'))$('segElder').classList.toggle('active',isElder);
   $('segSimple').classList.toggle('active',mode==='simple');
   $('segExpert').classList.toggle('active',mode==='expert');
+  const er=$('btnElderReport');if(er)er.textContent=LANG==='en'?'Copy Safe Report':'生成脱敏报告';
   localStorage.setItem('cleanup_ui_mode',mode);
+  localStorage.setItem('cleanup_elder_mode',isElder?'1':'0');
   if(mode==='expert'&&DATA&&$('tab-overview').classList.contains('active'))setTimeout(()=>drawTrend(DATA.trend||[]),30);
 }
-applyUiMode(localStorage.getItem('cleanup_ui_mode')||'simple');
+const _savedMode=localStorage.getItem('cleanup_elder_mode')==='1'?'elder':(localStorage.getItem('cleanup_ui_mode')||'simple');
+applyUiMode(_savedMode);
+if($('segElder'))$('segElder').onclick=()=>applyUiMode('elder');
 $('segSimple').onclick=()=>applyUiMode('simple');
 $('segExpert').onclick=()=>applyUiMode('expert');
 $('sToExpert').onclick=()=>applyUiMode('expert');
@@ -1364,7 +1443,7 @@ function initModeUI(){
 function render(d){
   DATA=d;
   const meta=d.meta||{};
-  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v2.3.1';
+  const ver=meta.version?'v'+String(meta.version).replace(/^v/i,''):'v2.3.2';
   const repoUrl=meta.repoUrl||'https://github.com/Can-Guo/C2Cleaning';
   const copyTxt=meta.copyright||'© 2026 Can-Guo';
   $('verTag').textContent=ver;$('docVer').textContent=ver;
@@ -1436,6 +1515,10 @@ function render(d){
   drawLeftovers(d);
   drawOrganizer(d);
   drawRestorePoints(d);
+  drawConflicts(d.conflicts);
+  drawDupes(d.dupes);
+  drawLedger(d.spaceLedger||[]);
+  drawRebound(d.rebound);
 }
 
 function drawTrend(pts){
@@ -1485,7 +1568,7 @@ function drawBreakdown(d){
 
 function drawSimple(d){
   const dk=d.disk||{},free=+dk.freeGB||0,en=LANG==='en';
-  let daysPart=en?'Usage is stable':'空间趋势稳定';
+  let daysPart=en?'Stable':'空间趋势稳定';
   const gd=d.growthDiff;
   if(gd&&gd.fromTime&&gd.toTime&&+gd.freeDeltaGB<-0.05){
     const t0=Date.parse(String(gd.fromTime).replace(' ','T'));
@@ -1494,23 +1577,24 @@ function drawSimple(d){
     const burnPerDay=(-+gd.freeDeltaGB)/spanDays;
     if(burnPerDay>0.01){
       const est=Math.max(0,Math.round(free/burnPerDay));
-      daysPart=en?`~<strong class="s-accent">${est} days</strong> of space left`:`预计 C 盘还能撑约 <strong class="s-accent">${est} 天</strong>`;
+      daysPart=en?`<span class="s-nowrap">~<strong class="s-accent">${est}d</strong> left</span>`:`<span class="s-nowrap">预计还能撑约 <strong class="s-accent">${est} 天</strong></span>`;
     }
   }else if(!gd){
-    daysPart=en?`<strong>${fmt(free,1)} GB</strong> free (scan again to estimate)`:`剩余 <strong>${fmt(free,1)} GB</strong>（再扫一次即可预测天数）`;
+    daysPart=en?`<span class="s-nowrap"><strong>${fmt(free,1)}&nbsp;GB</strong> free</span>`:`<span class="s-nowrap">剩余 <strong>${fmt(free,1)}&nbsp;GB</strong></span>`;
   }
-  let culpritPart=en?'No major space spike':'暂未检测到明显膨胀元凶';
+  let culpritPart=en?'No spike':'暂未检测到明显膨胀元凶';
   const topGrow=(gd?.items||[]).find(x=>+x.deltaGB>0);
   const topDry=(d.lastDryRun?.items||[])[0];
   if(topGrow){
-    culpritPart=en?`Top grower: <strong>${esc(lblEn(topGrow.label))} (+${fmtSz(topGrow.deltaGB)})</strong>`:`最大膨胀元凶 <strong>${esc(topGrow.label)}（+${fmtSz(topGrow.deltaGB)}）</strong>`;
+    culpritPart=en?`Top grower: <strong>${esc(lblEn(topGrow.label))}</strong> <span class="s-nowrap">(+${fmtSz(topGrow.deltaGB)})</span>`:`最大膨胀元凶 <strong>${esc(topGrow.label)}</strong> <span class="s-nowrap">（+${fmtSz(topGrow.deltaGB)}）</span>`;
   }else if(topDry){
-    culpritPart=en?`Largest item: <strong>${esc(lblEn(topDry.label))} (${fmtSz(topDry.beforeGB)})</strong>`:`最大待清理项 <strong>${esc(topDry.label)}（${fmtSz(topDry.beforeGB)}）</strong>`;
+    culpritPart=en?`Largest: <strong>${esc(lblEn(topDry.label))}</strong> <span class="s-nowrap">(${fmtSz(topDry.beforeGB)})</span>`:`最大待清理项 <strong>${esc(topDry.label)}</strong> <span class="s-nowrap">（${fmtSz(topDry.beforeGB)}）</span>`;
   }
-  let cleanPart=en?'Run Incremental Scan to check':'点击「增量扫描」查看可释放空间';
+  let cleanPart=en?'Run scan to check':'点击「增量扫描」查看';
   if(d.lastDryRun&&Array.isArray(d.lastDryRun.items)){
     const safeSum=d.lastDryRun.items.filter(x=>!x.risk||x.risk==='safe'||x.risk==='low').reduce((a,x)=>a+ (+x.beforeGB||0),0);
-    cleanPart=en?`Safe cleanup reclaims ≈ <strong class="s-accent">${fmtSz(safeSum)}</strong>`:`安全清理可释放约 <strong class="s-accent">${fmtSz(safeSum)}</strong>`;
+    const szStr=fmtSz(safeSum).replace(' ','&nbsp;');
+    cleanPart=en?`Safe clean <span class="s-nowrap"><strong class="s-accent">≈&nbsp;${szStr}</strong></span>`:`安全清理可释放 <span class="s-nowrap"><strong class="s-accent">≈&nbsp;${szStr}</strong></span>`;
   }
   const prefix=en?'<strong>Your C Drive Status: </strong>':'<strong>你的C盘状态：</strong>';
   $('sSentence').innerHTML=`${prefix}${daysPart} · ${culpritPart} · ${cleanPart}`;
@@ -1823,6 +1907,14 @@ function renderModal(action){
   $('mTitle').textContent=isFull?(en?'Confirm Full Cleanup (with UAC System)':'确认执行完整清理（含 UAC 系统侧）'):(en?'Confirm User Cleanup (No UAC)':'确认执行用户侧清理（免 UAC）');
   $('mSub').textContent=en?`Preview: ${DATA?.lastDryRun?.timestamp||'Not scanned'} · Uncheck items to skip this run only`:`预览时间：${DATA?.lastDryRun?.timestamp||'尚未扫描'} · 取消勾选可跳过本次清理（不修改配置）`;
   const uItems=DATA?.lastDryRun?.items||[],sItems=isFull?(DATA?.systemTargets||[]):[];
+  const mlc=$('mConflictNote');
+  if(mlc){
+    const cf=DATA?.conflicts;
+    if(isFull&&cf&&cf.hasConflict&&Array.isArray(cf.warnings)&&cf.warnings.length){
+      mlc.classList.add('show');
+      mlc.innerHTML=`<strong>${en?'⚠️ Pre-clean Conflict Detected (Postpone L2/L3 recommended):':'⚠️ 清理前冲突预警（建议推迟 L2/L3 清理）：'}</strong>`+cf.warnings.map(w=>`<div>• <strong>${esc(en?(w.titleEn||w.title):w.title)}</strong> — ${esc(en?(w.detailEn||w.detail):w.detail)}</div>`).join('');
+    }else{mlc.classList.remove('show');}
+  }
   const al=DATA?.lastDryRun?.activeLocks||[];
   const mln=$('mLockNote');
   if(al.length){mln.classList.add('show');mln.innerHTML=en?`Running processes detected: <strong>${esc(al.join(' · '))}</strong>. Locked files will be skipped automatically.`:`检测到以下进程正在运行：<strong>${esc(al.join(' · '))}</strong>。若文件被占用，脚本会自动跳过并记录提示，关闭后重跑可继续释放。`;}
@@ -2181,6 +2273,120 @@ function drawRestorePoints(d){
     return `<tr><td class="num">#${rp.sequenceNumber||'—'}</td><td>${esc(rp.description)}</td><td>${esc(rp.createdAt)}</td><td>${esc(rp.expiresAt)}</td><td>${st}</td></tr>`;
   }).join(''):`<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px">${en?'No C2Cleaning restore points yet':'暂无 C2Cleaning 创建的系统还原点'}</td></tr>`;
 }
+
+function drawConflicts(cf){
+  const el=$('conflictBanner'),en=LANG==='en';if(!el)return;
+  if(!cf||!cf.hasConflict||!Array.isArray(cf.warnings)||!cf.warnings.length){el.classList.remove('show');el.innerHTML='';return;}
+  el.classList.add('show');
+  el.innerHTML=`<strong>${en?'⚠️ System Conflict Warning — Postpone L2/L3 Cleanup':'⚠️ 清理前冲突预警 — 建议暂时推迟 L2/L3 清理'}</strong>`+cf.warnings.map(w=>`<div>• <strong>${esc(en?(w.titleEn||w.title):w.title)}</strong>: ${esc(en?(w.detailEn||w.detail):w.detail)}</div>`).join('');
+}
+
+function drawDupes(dp){
+  const box=$('dpBody'),meta=$('dpMeta'),btnQ=$('btnDupesQuar'),en=LANG==='en';if(!box)return;
+  if(!dp||!Array.isArray(dp.groups)||!dp.groups.length){
+    if(meta)meta.textContent=dp?(en?`0 duplicate groups · ${dp.durationMs||0}ms`:`未发现重复大文件 · ${dp.durationMs||0}ms`):(en?'SHA-256 on files ≥ 20 MB only; keeps newest copy':'仅对 ≥ 20 MB 文件算哈希查重，默认保留最新那份');
+    box.innerHTML=`<div style="padding:12px 2px;color:var(--muted)">${dp?(en?'No duplicate large files (≥ 20 MB) found.':'未发现 ≥ 20 MB 的重复大文件。'):(en?'Click Scan Duplicates to start read-only hash check.':'点击「查重扫描」开始只读哈希查重。')}</div>`;
+    if(btnQ)btnQ.disabled=true;
+    return;
+  }
+  if(meta)meta.textContent=en?`${dp.groupCount} groups · ≈ ${dp.reclaimableMB} MB reclaimable · ${dp.durationMs||0}ms`:`${dp.groupCount} 组重复 · 可安全隔离约 ${dp.reclaimableMB} MB · ${dp.durationMs||0}ms`;
+  box.innerHTML=dp.groups.map(g=>{
+    const rows=(g.files||[]).map(f=>`<div class="dupe-row${f.keepRec?' keep':''}"><input type="checkbox" class="dp-chk" data-path="${esc(f.path)}"${f.keepRec?'':' checked'}><span class="badge ${f.keepRec?'ok':'neutral'}">${f.keepRec?(en?'Keep (Rec)':'保留（推荐）'):esc(f.source)}</span><div style="min-width:0;flex:1"><strong>${esc(f.name)}</strong><div class="mono">${esc(f.path)}</div></div><span style="font-size:11.5px;color:var(--muted);white-space:nowrap">${esc(f.modified)} · ${f.sizeMB} MB</span></div>`).join('');
+    return `<div class="dupe-group"><div class="dupe-head"><span>${en?`Hash ${esc(g.hash)} · ${g.count} copies (${g.sizeMB} MB each)`:`哈希 ${esc(g.hash)} · 共 ${g.count} 份（每份 ${g.sizeMB} MB）`}</span><span class="badge accent">${en?`Save ≈ ${g.reclaimableMB} MB`:`可省 ≈ ${g.reclaimableMB} MB`}</span></div>${rows}</div>`;
+  }).join('');
+  const syncDp=()=>{
+    const cnt=[...document.querySelectorAll('.dp-chk:checked')].length;
+    const mode=$('dpDispMode')?.value||'permanent';
+    const lbl=en?({permanent:'Permanent Delete',quarantine:'Quarantine',recycle:'Recycle Bin'}[mode]||'Run'):({permanent:'永久清除',quarantine:'移入软隔离',recycle:'移至回收站'}[mode]||'执行');
+    if(btnQ){
+      btnQ.className='btn sm '+(mode==='permanent'?'danger':(mode==='quarantine'?'scan-secondary':''));
+      btnQ.disabled=!IS_HTTP||cnt===0;
+      btnQ.textContent=cnt?`${lbl} (${cnt})`:lbl;
+    }
+  };
+  document.querySelectorAll('.dp-chk').forEach(c=>c.onchange=syncDp);
+  if($('dpDispMode'))$('dpDispMode').onchange=syncDp;
+  syncDp();
+}
+
+const LED_REASON_EN={};
+function ledReasonEn(s){
+  if(LANG!=='en'||!s)return s;
+  let m=s.match(/检测到 (\d+) 个运行中进程/);if(m)return `${m[1]} running process(es) skipped locked files`;
+  if(s.includes('已开启软隔离'))return 'Quarantine enabled (takes space until purged or expired)';
+  if(s.includes('系统还原点'))return 'System restore point or OS logs may temporarily use space';
+  if(s.includes('重新写入'))return 'Some temp files were rewritten or access-protected';
+  if(s.includes('账目一致'))return 'Matched estimate accurately';
+  return s;
+}
+function advEn(s){
+  if(LANG!=='en'||!s)return s;
+  if(s.includes('微信'))return 'Move WeChat file storage to a non-C: drive in Settings';
+  if(s.includes('剪映'))return 'Move CapCut cache to a non-C: drive and set a size cap';
+  if(s.includes('浏览器'))return 'Normal browser growth — enable periodic auto-cleanup';
+  if(s.includes('临时文件'))return 'Fast temp/updater churn — enable weekly auto-cleanup';
+  if(s.includes('包管理器'))return 'Move package manager caches off C: via env vars';
+  return 'Enable scheduled cleanup or monitor this category in Config';
+}
+
+function drawLedger(list){
+  const tb=$('ledBody'),en=LANG==='en';if(!tb)return;
+  if(!Array.isArray(list)||!list.length){
+    tb.innerHTML=`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px">${en?'No cleanup receipts yet.':'暂无回执（执行一次清理后自动生成可核对账单）'}</td></tr>`;
+    return;
+  }
+  tb.innerHTML=[...list].reverse().map(le=>{
+    const reb=+le.reboundGB||0;
+    const rebTxt=reb>0.02?`<span style="color:var(--bad);font-weight:600">${en?'Rebound':'反弹'} +${fmtSz(reb)} (${le.windowLabel})</span>`:`<span style="color:var(--ok-text)">${en?'Stable':'稳健'} (${le.windowLabel})</span>`;
+    const rsn=(le.reasons||[]).map(r=>`<span class="reason-tag">${esc(ledReasonEn(r))}</span>`).join('');
+    return `<tr><td>${esc((le.timestamp||'').slice(5,16))}</td><td><span class="badge neutral">${esc(le.scope||'L1')}</span></td><td class="num">${fmtSz(le.estimatedGB)}</td><td class="num"><strong>${fmtSz(le.actualGB)}</strong></td><td><div class="reason-tags">${rsn}</div></td><td class="num">${rebTxt}</td></tr>`;
+  }).join('');
+}
+
+function drawRebound(rb){
+  const el=$('rbBody'),meta=$('rbMeta'),en=LANG==='en';if(!el)return;
+  if(!rb||!Array.isArray(rb.topGrowers)||!rb.topGrowers.length){
+    if(meta)meta.textContent=en?'Compares cleanup baseline vs latest snapshot':'对比上次清理与当前快照，给出治本建议';
+    el.innerHTML=en?'No noticeable rebound detected yet. Everything is staying clean!':'暂未检测到明显空间反弹，当前维持良好！';
+    return;
+  }
+  if(meta)meta.textContent=en?`${rb.fromTime.slice(5,16)} → ${rb.toTime.slice(5,16)} (${rb.daysSpan}d)`:`${rb.fromTime.slice(5,16)} → ${rb.toTime.slice(5,16)}（跨 ${rb.daysSpan} 天）`;
+  el.innerHTML=rb.topGrowers.map(g=>`<div class="rebound-row"><div><strong>${esc(lblEn(g.label))}</strong><div style="font-size:11.5px;color:var(--muted);margin-top:2px">💡 ${esc(advEn(g.advice||''))}</div></div><span class="badge conf-high">+${fmtSz(g.deltaGB)}</span></div>`).join('');
+}
+
+function applyElder(on){
+  applyUiMode(on?'elder':'simple');
+}
+if($('btnElderReport'))$('btnElderReport').onclick=async()=>{
+  const dk=DATA?.disk||{},dr=DATA?.lastDryRun||{},en=LANG==='en';
+  const txt=en
+    ?`C2Cleaning Safe Health Report (Redacted)\nDate: ${new Date().toLocaleString()}\nC: Free Space: ${fmt(dk.freeGB,1)} GB / ${fmt(dk.totalGB,1)} GB (${fmt(dk.freePct,1)}%)\nStatus: ${dk.health==='danger'?'Low Space':dk.health==='warning'?'Caution':'Healthy'}\nPending Safe Cleanup: ≈ ${fmtSz(dr.totalGB||0)} (${dr.itemCount||0} items)\nNote: Username, PC name, and file paths are hidden for privacy.`
+    :`C2Cleaning 安心体检报告（已脱敏）\n时间：${new Date().toLocaleString()}\nC 盘可用空间：${fmt(dk.freeGB,1)} GB / ${fmt(dk.totalGB,1)} GB（${fmt(dk.freePct,1)}%）\n健康状态：${dk.health==='danger'?'空间告警（建议清理）':dk.health==='warning'?'注意清理':'空间健康'}\n安全可释放预估：≈ ${fmtSz(dr.totalGB||0)}（共 ${dr.itemCount||0} 项）\n隐私说明：已自动隐藏用户名、电脑名与完整文件路径，可放心发给家人查看。`;
+  try{await navigator.clipboard.writeText(txt);toast(en?'Redacted report copied!':'脱敏体检报告已复制，可直接发给家人查看！',4500);}
+  catch{alert(txt);}
+};
+if($('btnDupesScan'))$('btnDupesScan').onclick=async()=>{
+  setBusy(true,LANG==='en'?'Scanning duplicate large files (≥20 MB)...':'正在查重 ≥ 20 MB 的重复大文件…');
+  try{const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'dupes-scan'})});render(r.status);toast(r.message,5000);}
+  catch(e){toast('查重失败：'+e.message,5000);}finally{setBusy(false);}
+};
+if($('btnDupesQuar'))$('btnDupesQuar').onclick=async()=>{
+  const files=[...document.querySelectorAll('.dp-chk:checked')].map(c=>c.dataset.path);
+  if(!files.length)return;
+  const mode=$('dpDispMode')?.value||'permanent';
+  const qCfg=DATA?.config?.quarantine?.rootDir||'自动选择最大非 C 盘';
+  if(mode==='permanent'){
+    if(!confirm(`⚠️ 高危警告：永久清除（默认模式，无后悔药）！\n\n即将跳过回收站与软隔离，直接从磁盘永久抹除 ${files.length} 个重复大文件！\n此操作【绝对不可撤销】！\n\n如不确定，请点击「取消」并切换为「移入软隔离」或「移至回收站」。\n确定永久清除吗？`))return;
+  }else if(mode==='quarantine'){
+    if(!confirm(`确认将选中的 ${files.length} 个重复大文件移入软隔离区（${qCfg}）？\n（可在「历史记录 → 软隔离区」随时恢复）`))return;
+  }else{
+    if(!confirm(`确认将选中的 ${files.length} 个重复大文件移至 Windows 回收站？\n（可在桌面回收站中随时还原）`))return;
+  }
+  const ing={permanent:'正在永久清除勾选重复文件…',quarantine:'正在移入软隔离区…',recycle:'正在移至回收站…'}[mode];
+  setBusy(true,ing);
+  try{const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'dupes-quarantine',files,mode})});render(r.status);toast(r.message,5000);}
+  catch(e){toast('操作失败：'+e.message,5000);}finally{setBusy(false);}
+};
 
 if($('btnDryRunFull'))$('btnDryRunFull').onclick=async()=>{
   setBusy(true,'正在执行强制全量扫描（更新增量缓存）…');

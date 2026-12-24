@@ -18,6 +18,8 @@ $psFiles = @(
     'src\core\cleanup-system.ps1',
     'src\core\cleanup-periodic.ps1',
     'src\core\scan-radar.ps1',
+    'src\core\scan-dupes.ps1',
+    'src\core\check-conflicts.ps1',
     'src\core\scan-migration.ps1',
     'src\core\scan-leftovers.ps1',
     'src\core\organize-files.ps1',

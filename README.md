@@ -8,7 +8,7 @@
 
 **🇨🇳 简体中文** · [🇺🇸 English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-v2.3.1-blue)](CHANGELOG.json)
+[![Version](https://img.shields.io/badge/version-v2.3.2-blue)](CHANGELOG.json)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4)](#环境要求)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -43,8 +43,11 @@
 
 | 能力 | 说明 |
 | :--- | :--- |
-| **Apple Liquid Glass 界面** | 浅色瓷感白玻璃 / 深色曜石钛金毛玻璃双主题，支持紫/蓝/绿主题色、中英文切换、`简约模式` / `专家模式` |
+| **Apple Liquid Glass 界面** | 浅色瓷感白玻璃 / 深色曜石钛金毛玻璃双主题，支持紫/蓝/绿主题色、中英文切换、`长辈模式` / `简约模式` / `专家模式` |
 | **增量极速扫描** | 缓存未变更目录的大小与时间戳签名，二次扫描耗时对比 + 缓存命中数透明展示，随时可点 **「重新扫描」** |
+| **清理前冲突检测** | 自动探测 Windows 更新、备份/还原与磁盘健康异常，提前警告并建议推迟 L2/L3 |
+| **重复大文件雷达** | 克制查重 `≥20 MB` 用户大文件，跳过云占位与代码依赖，默认保留最新一份，支持 **3 选 1 处理** |
+| **空间账本 + 反弹归因** | 记录预计 vs 实际释放、差额去向说明；自动对比清理前后快照，点出涨空间元凶并给出治本建议 |
 | **插件化规则库** | 外置 `rules/*.json`（浏览器 / 开发与 AI / 国产应用 / 系统），按本机 C 盘实际状态动态显示开关，支持自定义目录 |
 | **大文件雷达 + 迁移体检** | 只读扫描用户目录并识别 OneDrive 云占位；内置 `hiberfil.sys` / `pagefile.sys` / AI 缓存 / WSL 虚拟盘只读体检 |
 | **卸载残留雷达** | 交叉比对注册表已安装列表与运行进程，标注 **高 / 中 / 低** 置信度与判断依据，默认仅勾选高置信度项 |
@@ -73,7 +76,7 @@ git clone https://github.com/Can-Guo/C2Cleaning.git
 cd C2Cleaning
 ```
 
-> 也可以直接前往 [GitHub Releases](https://github.com/Can-Guo/C2Cleaning/releases) 下载单文件 **`C2Cleaning-v2.3.1-win-x64.exe`** 双击运行（自动解压至 `%LOCALAPPDATA%\C2Cleaning`，升级时保留 `config.json`、`logs/`、`history/`）。若启用计划任务，请勿随意移动目录。
+> 也可以直接前往 [GitHub Releases](https://github.com/Can-Guo/C2Cleaning/releases) 下载单文件 **`C2Cleaning-v2.3.2-win-x64.exe`** 双击运行（自动解压至 `%LOCALAPPDATA%\C2Cleaning`，升级时保留 `config.json`、`logs/`、`history/`）。若启用计划任务，请勿随意移动目录。
 
 ### 2. 启动控制台
 
@@ -95,8 +98,9 @@ cd C2Cleaning
 
 ## UI 界面与 10 大标签页导览
 
-顶部导航栏提供 **`简约模式 | 专家模式`** 切换（默认简约模式，自动记忆）：
+顶部导航栏提供 **`长辈模式 | 简约模式 | 专家模式`** 三段式切换（默认简约模式，自动记忆；独立于右侧紫/蓝/绿主题色）：
 
+- **长辈模式**：大字体、仅保留安全 L1 清理、禁用 L2/L3，支持一键复制 **脱敏安心体检报告**（自动隐藏用户名、电脑名与完整路径）。
 - **简约模式**：仅保留核心双卡片（磁盘空间 / 周期维护状态）与底部一句状态摘要（**「你的C盘状态：…」** 提示预计可用天数、最大膨胀元凶与安全可释放量），右侧 **`专家模式 · 10 页 ›`** 一键展开。
 - **专家模式**（10 个分段胶囊标签页）：
 

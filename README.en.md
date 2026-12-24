@@ -8,7 +8,7 @@ Pure PowerShell 5.1 + Native HTML/CSS/SVG/JS (No Node.js, Python, or External CD
 
 [🇨🇳 简体中文](README.md) · **🇺🇸 English**
 
-[![Version](https://img.shields.io/badge/version-v2.3.1-blue)](CHANGELOG.json)
+[![Version](https://img.shields.io/badge/version-v2.3.2-blue)](CHANGELOG.json)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -43,8 +43,11 @@ Pure PowerShell 5.1 + Native HTML/CSS/SVG/JS (No Node.js, Python, or External CD
 
 | Feature | Description |
 | :--- | :--- |
-| **Apple Liquid Glass UI** | Light porcelain glass & dark obsidian titanium glass themes, Purple/Blue/Green accents, bilingual ZH/EN toggle, `Simple Mode` / `Expert Mode` |
+| **Apple Liquid Glass UI** | Light porcelain glass & dark obsidian titanium glass themes, Purple/Blue/Green accents, bilingual ZH/EN toggle, `Elder Mode` / `Simple Mode` / `Expert Mode` |
 | **Incremental Fast Scan** | Caches directory sizes & timestamp signatures for instant repeat scans with live duration comparison and hit counts; run **Full Rescan** anytime |
+| **Pre-Clean Conflict Guard** | Detects active Windows Update, backup/restore, or disk health issues and advises deferring L2/L3 cleanup |
+| **Duplicate Large File Radar** | Hashes `≥20 MB` user files (skipping cloud placeholders & `node_modules`), keeps newest copy by default with **3-mode cleanup** |
+| **Space Ledger & Rebound** | Tracks estimated vs actual freed space and gap reasons; compares cleanup baseline vs latest snapshot with space-saving advice |
 | **Modular Rule Packs** | External `rules/*.json` (browsers / dev & AI / CN apps / system); dynamically shows only installed categories on your PC plus custom folder rules |
 | **Disk Radar & Migration Advisor** | Read-only scan highlighting OneDrive cloud placeholders; read-only check for `hiberfil.sys`, `pagefile.sys`, AI caches, and WSL `.vhdx` |
 | **Leftover Radar** | Scans `AppData` against the Windows Uninstall registry & running processes, scoring **High / Medium / Low** confidence with explicit reasons |
@@ -73,7 +76,7 @@ git clone https://github.com/Can-Guo/C2Cleaning.git
 cd C2Cleaning
 ```
 
-> Or download the single-file launcher **`C2Cleaning-v2.3.1-win-x64.exe`** from [GitHub Releases](https://github.com/Can-Guo/C2Cleaning/releases) (extracts to `%LOCALAPPDATA%\C2Cleaning` and preserves `config.json`, `logs/`, and `history/` on upgrades). Avoid moving the folder after registering a scheduled task.
+> Or download the single-file launcher **`C2Cleaning-v2.3.2-win-x64.exe`** from [GitHub Releases](https://github.com/Can-Guo/C2Cleaning/releases) (extracts to `%LOCALAPPDATA%\C2Cleaning` and preserves `config.json`, `logs/`, and `history/` on upgrades). Avoid moving the folder after registering a scheduled task.
 
 ### 2. Launch the Console
 
@@ -95,8 +98,9 @@ Open **Expert Mode → Schedule & Config** to configure schedule frequency/time,
 
 ## UI Guide (10 Expert Tabs)
 
-Use the top segmented switcher for **`Simple Mode | Expert Mode`** (Simple Mode by default, persisted in `localStorage`):
+Use the top segmented switcher for **`Elder Mode | Simple Mode | Expert Mode`** (Simple Mode by default, persisted in `localStorage`; grouped separately from the Purple/Blue/Green theme swatches):
 
+- **Elder Mode**: Enlarged text, L1-only safe cleanup (L2/L3 hidden), plus one-click **Copy Safe Report** (automatically redacts username, PC name, and file paths).
 - **Simple Mode**: Shows the two core bento cards (Disk Space / Scheduled Maintenance) plus a concise bottom summary bar (estimated days left, top space grower, safe-clean estimate) and an **`Expert Mode · 10 Tabs ›`** pill.
 - **Expert Mode** (10 segmented tabs):
 

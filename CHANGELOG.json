@@ -1,8 +1,35 @@
 [
   {
-    "version": "v2.3.1",
+    "version": "v2.3.2",
     "date": "2026-12-24",
     "tag": "latest",
+    "title": {
+      "zh": "信任与空间管家五件套：冲突检测、重复大文件雷达、空间账本、长辈模式与反弹归因",
+      "en": "Conflict Guard, Duplicate Radar, Space Ledger, Elder Mode & Rebound Attribution"
+    },
+    "items": {
+      "zh": [
+        "新增「清理前冲突检测」（check-conflicts.ps1）：执行前实时探测 Windows 更新、备份/还原与磁盘健康异常，提前警告并建议推迟 L2/L3",
+        "新增「重复大文件雷达」（scan-dupes.ps1）：克制查重 ≥20 MB 用户大文件，跳过云端占位与 node_modules，默认保留最新一份并支持勾选后 3 选 1 处理（永久清除 / 软隔离 / 回收站）",
+        "新增「空间账本（诚实清理回执）」（history/space-ledger.json）：记录每次清理的预计释放、实际释放、差额去向说明（文件占用跳过、软隔离同盘等）及当前反弹",
+        "新增「长辈模式」：顶部模式切换栏整合为「长辈模式 | 简约模式 | 专家模式」三段式开关（独立于紫/蓝/绿主题色）；大字体、禁用 L2/L3，支持一键复制脱敏安心体检报告",
+        "新增「反弹归因（空间管家建议）」：自动对比上次清理基线与当前快照，点出涨空间元凶并给出治本建议",
+        "修复 applyLang() 中 const 暂时性死区（TDZ）导致的切换中英文混杂 Bug，补齐 5 项新功能完整双语翻译，优化简约/长辈模式底栏不换行排版"
+      ],
+      "en": [
+        "Added Pre-Clean Conflict Guard (check-conflicts.ps1) detecting active Windows Update, backup/restore, or disk health warnings before L2/L3",
+        "Added Duplicate Large File Radar (scan-dupes.ps1) hashing ≥20 MB user files (skipping cloud placeholders & node_modules), keeping newest copy by default with unified 3-mode cleanup",
+        "Added Space Ledger honest receipt (history/space-ledger.json) tracking estimated vs actual freed space, gap reasons, and current rebound",
+        "Added Elder Mode inside the unified topbar switcher (Elder Mode | Simple Mode | Expert Mode, separate from theme swatches) with enlarged text, L1-only safety, and redacted report copy",
+        "Added Rebound Attribution comparing cleanup baseline vs latest snapshot with root-cause space-saving advice",
+        "Fixed TDZ ReferenceError in applyLang() that caused mixed Chinese/English rendering, completed bilingual coverage for all 5 new features, and prevented unit wrapping in Simple/Elder brief bar"
+      ]
+    }
+  },
+  {
+    "version": "v2.3.1",
+    "date": "2026-12-24",
+    "tag": "",
     "title": {
       "zh": "中英文双语 README、全站完整英文适配与 UI 细节打磨",
       "en": "Bilingual README, Full English UI Coverage & Liquid Glass Polish"

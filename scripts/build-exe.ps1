@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '2.3.1'
+    [string]$Version = '2.3.2'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,6 +42,8 @@ try {
         'src\core\cleanup-periodic.ps1',
         'src\core\build-dashboard.ps1',
         'src\core\scan-radar.ps1',
+        'src\core\scan-dupes.ps1',
+        'src\core\check-conflicts.ps1',
         'src\core\scan-migration.ps1',
         'src\core\scan-leftovers.ps1',
         'src\core\organize-files.ps1',
